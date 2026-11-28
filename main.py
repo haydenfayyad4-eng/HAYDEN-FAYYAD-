@@ -30,6 +30,13 @@ def tambah_guna(model, nama):
     data["users"][nama][model] += 1
     save_usage(data)
 
+# ====== TEPI KIRI - SEMUA KAT SINI ======
+mode = st.sidebar.radio("Kau nak masuk mana?", ["💬 Group Chat", "🤖 AI Biasa"])
+
+# PILIHAN MODEL KAT TEPI KIRI
+model_pilihan = st.sidebar.selectbox("Pilih Model / Test Type:", ["Hayden 1.5", "Hayden 2.0", "Hayden 3.5", "Hayden 4.0"])
+st.sidebar.info(f"Kau guna **{model_pilihan}** sekarang")
+
 usage = load_usage()
 st.sidebar.markdown("### 📊 Berapa Kali Dah Guna")
 st.sidebar.write(f"**Total: {usage['total']} kali**")
@@ -40,8 +47,6 @@ st.sidebar.write(f"Hayden 4.0: {usage['Hayden 4.0']} kali")
 st.sidebar.markdown("### 👤 Siapa Guna")
 for u, d in usage["users"].items():
     st.sidebar.write(f"**{u}**: {d['total']} kali")
-
-mode = st.sidebar.radio("Kau nak masuk mana?", ["💬 Group Chat", "🤖 AI Biasa"])
 
 def hayden_reply(soalan, nama, model):
     s = soalan.lower()
@@ -67,26 +72,31 @@ def hayden_reply(soalan, nama, model):
         return gaya + "Seremban tu kat Negeri Sembilan. Kau duduk Seremban kan?"
     if "acap" in s:
         return gaya + "Acap tu member baik kau kan? Suruh dia masuk group chat ni."
+    if "adam" in s:
+        return gaya + "Adam tu yang buat aku ni! Power kan dia?"
     if "bye" in s or "dadah" in s:
         return gaya + "Ok bye! Nanti sembang lagi ye."
     if "terima kasih" in s or "tq" in s:
         return gaya + "Sama-sama!"
     return gaya + f"Eh, soalan pasal '{soalan}' tu aku tak tahu lagi la. Cuba tanya lain."
 
-# ============ GROUP CHAT - TAKDE PASSWORD ============
+# ============ GROUP CHAT ============
 if mode == "💬 Group Chat":
-    st.subheader("💬 Group Chat")
-    model_group = st.selectbox("Pilih Model:", ["Hayden 1.5", "Hayden 2.0", "Hayden 3.5", "Hayden 4.0"])
+    st.subheader("💬 Group Chat - Adam & Acap je")
+
     if "nama" not in st.session_state:
         st.session_state.nama = ""
     if st.session_state.nama == "":
-        nama = st.text_input("Tulis nama kau")
+        nama = st.selectbox("Siapa kau?", ["Pilih...", "Adam", "Acap"])
         if st.button("Masuk Group"):
-            if nama.strip() != "":
-                st.session_state.nama = nama.strip()
+            if nama != "Pilih...":
+                st.session_state.nama = nama
                 st.rerun()
+            else:
+                st.warning("Pilih nama dulu!")
         st.stop()
-    st.write(f"Hai **{st.session_state.nama}** 👋 Guna **{model_group}**")
+
+    st.write(f"Hai **{st.session_state.nama}** 👋 Guna **{model_pilihan}**")
     FILE_CHAT = "chat.json"
     def load_chat():
         if not os.path.exists(FILE_CHAT):
@@ -110,8 +120,8 @@ if mode == "💬 Group Chat":
     if soalan:
         chat = load_chat()
         chat.append({"nama": st.session_state.nama, "text": soalan})
-        tambah_guna(model_group, st.session_state.nama)
-        chat.append({"nama": "Hayden", "text": hayden_reply(soalan, st.session_state.nama, model_group)})
+        tambah_guna(model_pilihan, st.session_state.nama)
+        chat.append({"nama": "Hayden", "text": hayden_reply(soalan, st.session_state.nama, model_pilihan)})
         save_chat(chat)
         st.rerun()
     time.sleep(3)
@@ -120,17 +130,18 @@ if mode == "💬 Group Chat":
 # ============ AI BIASA ============
 else:
     st.subheader("🤖 AI Biasa")
-    model_biasa = st.selectbox("Pilih Model / Test Type:", ["Hayden 1.5", "Hayden 2.0", "Hayden 3.5", "Hayden 4.0"])
-    st.info(f"Kau guna **{model_biasa}** sekarang")
     if "nama_biasa" not in st.session_state:
         st.session_state.nama_biasa = ""
     if st.session_state.nama_biasa == "":
-        nb = st.text_input("Nama kau siapa? (untuk kira)")
+        nb = st.selectbox("Nama kau siapa?", ["Pilih...", "Adam", "Acap"])
         if st.button("Mula Chat"):
-            if nb.strip() != "":
-                st.session_state.nama_biasa = nb.strip()
+            if nb != "Pilih...":
+                st.session_state.nama_biasa = nb
                 st.rerun()
+            else:
+                st.warning("Pilih nama dulu!")
         st.stop()
+    st.write(f"Hai **{st.session_state.nama_biasa}** 👋 Guna **{model_pilihan}**")
     if "chat_biasa" not in st.session_state:
         st.session_state.chat_biasa = []
     for m in st.session_state.chat_biasa:
@@ -139,7 +150,7 @@ else:
     tanya = st.chat_input("Tanya Hayden...")
     if tanya:
         st.session_state.chat_biasa.append({"role": "user", "text": tanya})
-        tambah_guna(model_biasa, st.session_state.nama_biasa)
-        jawapan = hayden_reply(tanya, "Kau", model_biasa)
+        tambah_guna(model_pilihan, st.session_state.nama_biasa)
+        jawapan = hayden_reply(tanya, st.session_state.nama_biasa, model_pilihan)
         st.session_state.chat_biasa.append({"role": "assistant", "text": jawapan})
         st.rerun()
