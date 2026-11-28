@@ -1,10 +1,6 @@
 import streamlit as st
 from pekerja import bos_hayden, simpan_belajar
 from pengetahuan import cari_pengetahuan
-
-# --- PASTE API KEY KAU KAT SINI ---
-API_KEY = "PASTE-API-KEY-KAU-KAT-SINI"
-
 st.set_page_config(page_title="HAYDEN-FAYYAD", page_icon="🤖")
 st.title("🤖 HAYDEN-FAYYAD")
 st.caption("Dibuat khas untuk Muhammad Adam - Borak, Belajar, Wikipedia, Berita, Kamus, Novel & Islam")
