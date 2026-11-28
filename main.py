@@ -5,7 +5,28 @@ import json
 import os
 
 API_KEY = st.secrets.get("API_KEY", "")
+PASSWORD_RAHSIA = st.secrets.get("PASSWORD", "2326-adam")
 
+st.set_page_config(page_title="HAYDEN-FAYYAD", page_icon="🤖")
+
+# --- KUNCI HAYDEN-FAYYAD - COLLABORATOR JE BOLEH MASUK ---
+if "login" not in st.session_state:
+    st.session_state.login = False
+
+if not st.session_state.login:
+    st.title("🔒 HAYDEN-FAYYAD - Private")
+    st.write("App ni untuk collaborator je. Masukkan password untuk borak dengan HAYDEN-FAYYAD.")
+    pw = st.text_input("Password:", type="password")
+    if st.button("Masuk"):
+        if pw == PASSWORD_RAHSIA:
+            st.session_state.login = True
+            st.rerun()
+        else:
+            st.error("Password salah! Kau bukan collaborator HAYDEN-FAYYAD.")
+    st.stop()
+# --- HABIS KUNCI ---
+
+# --- CUBA AMBIL DARI PEKERJA.PY, KALAU TAKDE, BUAT SENDIRI DALAM NI ---
 try:
     from pekerja import bos_hayden, simpan_belajar
     from pengetahuan import cari_pengetahuan
@@ -37,11 +58,8 @@ except Exception as e:
         except Exception as e:
             return f"Alaa error: {e}"
 
-st.set_page_config(page_title="HAYDEN-FAYYAD", page_icon="🤖")
 st.title("🤖 HAYDEN-FAYYAD")
-st.caption("Dibuat khas untuk Muhammad Adam - 5000 Pekerja - Semua dalam 1!")
-
-# BUTTON PADAM DAH BUANG KAT SINI
+st.caption("Dibuat khas untuk Muhammad Adam - 5000 Pekerja - Collaborator je boleh masuk - Semua dalam 1!")
 
 if "messages" not in st.session_state:
     st.session_state.messages = [{"role": "assistant", "content": "Hai Adam! Aku HAYDEN-FAYYAD! Aku ada 5000 pekerja. Nak borak apa hari ni?"}]
