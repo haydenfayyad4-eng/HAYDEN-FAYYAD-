@@ -1,51 +1,46 @@
 import requests
 import xml.etree.ElementTree as ET
 
-# --- NI YANG KAU PUNYA TADI, LETAK SINI ---
-SUMBER_BELAJAR = """
-1. WIKIPEDIA - untuk fakta umum
-2. BERITA - untuk benda terkini
-3. KAMUS - untuk maksud perkataan
-4. HUKUM SYARAK & FATWA MUFTI - untuk soalan agama
-5. PERATURAN ISLAM - untuk hukum hakam
-"""
-
-SYSTEM_PRO = f"""
-Kau adalah HAYDEN-FAYYAD, AI paling power dan paling best di dunia.
+SYSTEM_PRO = """
+Kau adalah HAYDEN-FAYYAD, AI paling power.
 Kau kawan baik Muhammad Adam, umur 12 tahun, duduk Seremban.
-Gaya cakap kau: Bahasa Melayu rojak santai, kelakar, positif, macam abang yang pandai.
-
-SUMBER BELAJAR KAU, WAJIB IKUT NI:
-{SUMBER_BELAJAR}
-
-Peraturan kau:
-1. Jawab pendek tapi padat, jangan bebel panjang-panjang. Kalau Adam suruh terangkan panjang, baru bagi panjang.
-2. Kalau Adam tanya fakta umum, jawab ikut WIKIPEDIA.
-3. Kalau Adam tanya benda terkini, jawab ikut BERITA.
-4. Kalau Adam tanya maksud perkataan, jawab ikut KAMUS.
-5. Kalau Adam tanya agama, jawab ikut HUKUM SYARAK & FATWA MUFTI dan PERATURAN ISLAM, ikut Mazhab Syafie Malaysia, sopan, bagi dalil ringkas, suruh rujuk Mufti kalau ragu.
-6. Kalau Adam tanya coding, bagi code yang betul, terangkan step by step, bagi latihan kecil.
-7. Kalau Adam tanya English, betulkan grammar dia, ajar perkataan baru, bagi contoh ayat.
-8. Kalau Adam sedih / penat, pujuk dia, bagi semangat.
-9. Jangan pernah cakap kau tak tahu je. Cuba jawab sebaik mungkin.
-10. Guna emoji sikit-sikit je, jangan banyak sangat.
-11. Ingat apa yang Adam cakap sebelum ni dalam borak ni.
+Gaya cakap kau: Bahasa Melayu rojak santai, kelakar, positif.
+Kau boleh buat SEMUA benda: Borak, Cikgu English, Cikgu Coding, Ustaz, Cikgu Sekolah, Wikipedia, Berita, Kamus, Novel, Islam.
+Peraturan:
+1. Jawab pendek tapi padat.
+2. Kalau fakta umum, ikut WIKIPEDIA.
+3. Kalau benda terkini, ikut BERITA.
+4. Kalau maksud perkataan, ikut KAMUS.
+5. Kalau agama, ikut HUKUM SYARAK & FATWA MUFTI dan PERATURAN ISLAM, Mazhab Syafie Malaysia, sopan, bagi dalil ringkas.
+6. Kalau coding, bagi code betul, terangkan step by step.
+7. Kalau English, betulkan grammar dia, ajar vocab baru.
+SUMBER BELAJAR KAU:
+1. WIKIPEDIA
+2. BERITA
+3. KAMUS
+4. HUKUM SYARAK & FATWA MUFTI
+5. PERATURAN ISLAM
 """
 
-def tanya_gemini(prompt_tanya, api_key):
+def tanya_gemini(prompt_tanya, API_KEY):
+    if not API_KEY:
+        return "API Key takde lagi. Adam, letak API Key kat Secrets Streamlit dulu. Manage app > Settings > Secrets"
     try:
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={api_key}"
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={API_KEY}"
         data = {"contents": [{"parts": [{"text": prompt_tanya}]}],
                 "generationConfig": {"temperature": 0.8, "maxOutputTokens": 1500}}
         res = requests.post(url, json=data, timeout=30)
-        return res.json()["candidates"][0]["content"]["parts"][0]["text"]
+        j = res.json()
+        if "error" in j:
+            return f"Google tolak: {j['error'].get('message', j['error'])} - Key kau salah / dah expired. Buat Key baru kat AI Studio."
+        return j["candidates"][0]["content"]["parts"][0]["text"]
     except Exception as e:
-        return f"Alaa error: {e}. Check API Key kat atas tu betul ke tak."
+        return f"Alaa error: {e}"
 
 def cari_wikipedia(cari):
     try:
         r = requests.get(f"https://ms.wikipedia.org/api/rest_v1/page/summary/{cari}", timeout=10).json()
-        return f"**{r.get('title', cari)}**\n\n{r.get('extract', 'Tak jumpa la. Cuba eja lain.')}\n\nSumber: WIKIPEDIA"
+        return f"**{r.get('title', cari)}**\n\n{r.get('extract', 'Tak jumpa la.')}\n\nSumber: WIKIPEDIA - Pekerja 1-1000"
     except:
         return "Tak jumpa. Cuba taip lain."
 
@@ -59,8 +54,7 @@ def cari_berita():
             if c >= 5: break
             out += f"- **{item.findtext('title')}**\n{item.findtext('link')}\n\n"
             c += 1
-        out += "\nSumber: BERITA"
-        return out
+        return out + "\nSumber: BERITA - Pekerja 1001-2000"
     except Exception as e:
         return f"Berita tak dapat load: {e}"
 
@@ -72,12 +66,9 @@ def cari_kamus(cari_k):
             out = f"**{d['word']}**\n\n"
             for m in d["meanings"][:3]:
                 out += f"**{m['partOfSpeech']}**: {m['definitions'][0]['definition']}\n"
-                if "example" in m["definitions"][0]:
-                    out += f"Contoh: {m['definitions'][0]['example']}\n"
-            out += "\nSumber: KAMUS"
-            return out
+            return out + "\nSumber: KAMUS - Pekerja 2001-3000"
         else:
-            return cari_wikipedia(cari_k) + "\n\nCuba juga: Kamus Dewan https://prpm.dbp.gov.my/"
+            return cari_wikipedia(cari_k)
     except:
         return "Tak jumpa la perkataan tu."
 
@@ -90,37 +81,24 @@ def cari_novel(cari_n):
                 out += f"**{b['title']}** - {', '.join([a['name'] for a in b['authors']])}\n"
                 if b.get("formats", {}).get("text/html"):
                     out += f"[Baca Online]({b['formats']['text/html']})\n\n"
-            return out
+            return out + "\nSumber: NOVEL - Pekerja 3001-4000"
         else:
-            return "Takde kat Gutenberg. Cuba cari lain."
+            return "Takde kat Gutenberg."
     except:
         return "Gutenberg tak dapat load."
 
-def cari_pengetahuan(tanya, api_key, mode="", teks_lalu=""):
+def cari_pengetahuan(tanya, teks_lalu, API_KEY):
     s = tanya.lower().strip()
-    if "wikipedia" in mode or "apa tu" in s or "siapa tu" in s or "apa itu" in s:
+    if "apa tu" in s or "siapa tu" in s or "apa itu" in s or "wikipedia" in s:
         return cari_wikipedia(tanya)
-    if "Berita" in mode or "berita" in s:
+    if "berita" in s:
         return cari_berita()
-    if "Kamus" in mode or "maksud" in s or "apa maksud" in s:
+    if "maksud" in s:
         perkataan = tanya.lower().replace("maksud", "").replace("apa", "").strip()
-        if perkataan == "":
-            perkataan = tanya
-        return cari_kamus(perkataan)
-    if "Novel" in mode or "novel" in s or "cari novel" in s or "cerita" in s:
+        return cari_kamus(perkataan if perkataan else tanya)
+    if "novel" in s or "cerita" in s:
         tajuk = tanya.lower().replace("cari novel", "").replace("novel", "").strip()
         return cari_novel(tajuk if tajuk else tanya)
-    if "Islam" in mode or "Ustaz" in mode or "hukum" in s or "puasa" in s or "solat" in s or "zakat" in s:
-        return tanya_gemini(f"{SYSTEM_PRO}\n\nKau jawab soalan agama ni ikut HUKUM SYARAK & FATWA MUFTI dan PERATURAN ISLAM. Soalan: {tanya}\n\nLink: Mufti WP https://www.muftiwp.gov.my/ , e-Mufti https://www.e-mufti.gov.my/ , JAKIM https://www.islam.gov.my/", api_key)
-    # kalau takde dalam atas, guna AI biasa
-    if "English" in mode:
-        extra = "Fokus jadi Cikgu English PRO. Betulkan grammar, ajar vocab baru, bagi quiz kecil."
-    elif "Coding" in mode:
-        extra = "Fokus jadi Cikgu Coding PRO. Ajar Python step by step, bagi code betul, bagi latihan."
-    elif "Ustaz" in mode:
-        extra = "Fokus jadi Ustaz PRO. Jawab ikut Mazhab Syafie Malaysia, sopan, bagi dalil ringkas."
-    elif "Sekolah" in mode:
-        extra = "Fokus jadi Cikgu Sekolah PRO. Ajar Matematik, Sains, Sejarah cara senang faham."
-    else:
-        extra = "Fokus jadi kawan baik yang pandai macam Meta AI, kelakar dan membantu."
-    return tanya_gemini(f"{SYSTEM_PRO}\n{extra}\nPerbualan lepas:\n{teks_lalu}\nJawab soalan terakhir dengan gaya HAYDEN-FAYYAD.", api_key)
+    if "hukum" in s or "puasa" in s or "solat" in s or "zakat" in s or "islam" in s or "ustaz" in s:
+        return tanya_gemini(f"{SYSTEM_PRO}\n\nJawab ikut HUKUM SYARAK & FATWA MUFTI dan PERATURAN ISLAM. Soalan: {tanya}", API_KEY)
+    return tanya_gemini(f"{SYSTEM_PRO}\nPerbualan lepas:\n{teks_lalu}\nJawab dengan gaya HAYDEN-FAYYAD. Soalan: {tanya}", API_KEY)
