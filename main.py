@@ -20,11 +20,11 @@ if "chat_biasa" not in st.session_state: st.session_state.chat_biasa = []
 st.caption("Hayden rasa: " + st.session_state.mood_hayden)
 GEMINI_KEY = ""
 ADA_API = False
-GROUP_KOD = "hayden123"
+GROUP_KOD = "velvet.hour"
 try:
-    GEMINI_KEY = st.secrets.get("GEMINI_API_KEY", "")
+    GEMINI_KEY = st.secrets.get("GEMINI_API_KEY", "").strip()
     if len(GEMINI_KEY) > 20: ADA_API = True
-    if "GROUP_KOD" in st.secrets: GROUP_KOD = st.secrets["GROUP_KOD"]
+    if "GROUP_KOD" in st.secrets: GROUP_KOD = str(st.secrets["GROUP_KOD"]).strip()
 except: pass
 MODELS = ["Hayden 1.5", "Hayden 2.0", "Hayden 2.5", "Hayden 3.0", "Hayden 3.1", "Hayden 3.5", "Hayden 4.0"]
 model = st.sidebar.selectbox("Model:", MODELS)
@@ -91,15 +91,13 @@ def ubah_mood(e):
     if e == "bosan_user": st.session_state.mood_hayden = "bosan"
     if e == "letih_user": st.session_state.mood_hayden = "letih"
 def gm_untuk(p):
-    if p == "Hayden 1.5": return "gemini-1.5-flash"
-    if p == "Hayden 2.0": return "gemini-2.0-flash"
-    return "gemini-2.5-flash"
+    return "gemini-2.0-flash"
 def tanya_api(q, pilihan):
     if not ADA_API: return None
     try:
-        p1 = "Kau Hayden, AI Malaysia. Mood kau: " + st.session_state.mood_hayden + ". "; p2 = "Bos kau Adam, kawan bos Acap. "; p3 = "Model kau: " + pilihan + ". Jawab Melayu rojak mesra, 50 perkataan. Soalan: " + q; prompt = p1 + p2 + p3; gm = gm_untuk(pilihan); url = "https://generativelanguage.googleapis.com/v1beta/models/" + gm + ":generateContent?key=" + GEMINI_KEY; body = {"contents": [{"parts": [{"text": prompt}]}]}; req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), headers={"Content-Type": "application/json"}, method="POST")
+        p1 = "Kau Hayden, AI Malaysia. Mood kau: " + st.session_state.mood_hayden + ". "; p2 = "Bos kau Adam, kawan bos Acap. "; p3 = "Model kau: " + pilihan + ". Jawab Melayu rojak mesra, 80 perkataan. Soalan: " + q; prompt = p1 + p2 + p3; gm = gm_untuk(pilihan); url = "https://generativelanguage.googleapis.com/v1beta/models/" + gm + ":generateContent?key=" + GEMINI_KEY; body = {"contents": [{"parts": [{"text": prompt}]}]}; req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), headers={"Content-Type": "application/json"}, method="POST")
         with urllib.request.urlopen(req, timeout=25) as res: data = json.loads(res.read().decode("utf-8")); return data["candidates"][0]["content"]["parts"][0]["text"]
-    except: return None
+    except Exception as e: st.sidebar.write("API Error: " + str(e)[:200]); return None
 def kira(q):
     cari = re.search(r'(\d+)\s*([\+\-\*\/x])\s*(\d+)', q)
     if not cari: return None
