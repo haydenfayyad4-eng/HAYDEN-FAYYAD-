@@ -13,7 +13,7 @@ if "api_status" not in st.session_state: st.session_state.api_status = "Belum ch
 if "api_model" not in st.session_state: st.session_state.api_model = ""
 if "api_error" not in st.session_state: st.session_state.api_error = ""
 # MODEL HAYDEN - PEKERJA YANG TENTUKAN, BUKAN PENGGUNA
-model = "Hayden Auto"
+model = "Hayden Ai"
 st.caption("Hayden rasa: " + st.session_state.mood_hayden)
 GEMINI_KEY = ""
 ADA_API = False
