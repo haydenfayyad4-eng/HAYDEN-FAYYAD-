@@ -11,6 +11,9 @@ if "chat_biasa" not in st.session_state: st.session_state.chat_biasa = []
 if "api_status" not in st.session_state: st.session_state.api_status = "Belum check"
 if "api_model" not in st.session_state: st.session_state.api_model = ""
 if "api_error" not in st.session_state: st.session_state.api_error = ""
+if "topik" not in st.session_state: st.session_state.topik = ""
+if "last_soalan" not in st.session_state: st.session_state.last_soalan = ""
+if "last_jawapan" not in st.session_state: st.session_state.last_jawapan = ""
 model = "Hayden Auto"
 st.caption("Hayden rasa: " + st.session_state.mood_hayden)
 GEMINI_KEY = ""
@@ -39,19 +42,38 @@ def load_belajar():
     except: return []
 def save_belajar(data):
     with open("belajar.json", "w") as f: json.dump(data, f)
+# --- NI BARU: KENAL JENIS SOALAN ---
+def jenis_soalan(q):
+    s = " " + q.lower() + " "
+    s = s.replace("?", " ")
+    if "berapa" in s or "brapa" in s or "bpe" in s: return "BERAPA"
+    if "kenapa" in s or "mengapa" in s or "nape" in s or "napa" in s or "npe" in s or "apsal" in s or "pasal apa" in s or "sebab apa" in s or "why" in s: return "KENAPA"
+    if "siapa" in s or "sapa" in s or "sape" in s or "siapakah" in s or "who" in s: return "SIAPA"
+    if "bila" in s or "bilakah" in s or "when" in s or "tahun bila" in s: return "BILA"
+    if "mana" in s or "kat mana" in s or "di mana" in s or "where" in s: return "MANA"
+    if "macam mana" in s or "macam mane" in s or "bagaimana" in s or "cmne" in s or "camne" in s or "how" in s or "cara" in s: return "MACAMMANA"
+    if "apa" in s or "ape" in s or "what" in s: return "APA"
+    if "boleh" in s or "boleh ke" in s or "adakah" in s: return "BOLEH"
+    if "cipta" in s or "buat kau" in s or "bos" in s: return "CIPTA"
+    return "LAIN"
 def cari_dalam_otak(q):
     otak = load_belajar()
+    q_jenis = jenis_soalan(q)
     q_words = set(re.findall(r'[a-z]+', q.lower()))
     best = None; best_score = 0
     for item in otak:
+        # Kalau jenis soalan lain, JANGAN ambik jawapan lama tu walau perkataan sama
+        if item.get("jenis", "") != "" and item.get("jenis", "") != q_jenis:
+            continue
         old_words = set(re.findall(r'[a-z]+', item["soalan"].lower()))
         sama = len(q_words & old_words)
         if sama > best_score: best_score = sama; best = item
-    if best and best_score >= 2: return best
+    # Kena sama banyak perkataan + jenis sama, baru dikira soalan sama
+    if best and best_score >= 3: return best
     return None
 def pekerja_belajar(q, jawapan, pekerja_id):
     otak = load_belajar()
-    otak.append({"soalan": q, "jawapan": jawapan, "pekerja": pekerja_id, "masa": time.time()})
+    otak.append({"soalan": q, "jawapan": jawapan, "pekerja": pekerja_id, "masa": time.time(), "jenis": jenis_soalan(q), "topik": st.session_state.topik})
     if len(otak) > 1000: otak = otak[-1000:]
     save_belajar(otak)
 def load_model_ok():
@@ -158,7 +180,7 @@ def tambah_guna(nama):
     if nama not in d["users"]: d["users"][nama] = {"total": 0}
     d["users"][nama]["total"] += 1; save_usage(d)
 def betulkan(s0):
-    s = s0.lower(); s = s.replace("we ", "weh "); s = s.replace("blh", "boleh"); s = s.replace("bleh", "boleh"); s = s.replace("nk", "nak"); s = s.replace("takde", "tak ada"); s = s.replace("ko", "kau"); s = s.replace("aq", "aku"); s = s.replace("ape", "apa"); return s
+    s = s0.lower(); s = s.replace("we ", "weh "); s = s.replace("blh", "boleh"); s = s.replace("bleh", "boleh"); s = s.replace("nk", "nak"); s = s.replace("takde", "tak ada"); s = s.replace("ko", "kau"); s = s.replace("aq", "aku"); s = s.replace("ape", "apa"); s = s.replace("nape", "kenapa"); s = s.replace("napa", "kenapa"); return s
 def kesan_emosi(q):
     s = betulkan(q)
     if "bodoh" in s or "benci kau" in s: return "marah_user"
@@ -172,7 +194,11 @@ def ubah_mood(e):
     if e == "sayang_user": st.session_state.mood_hayden = "sayang"; st.session_state.mood_score = 100
     if e == "maaf_user": st.session_state.mood_hayden = "gembira"; st.session_state.mood_score = 100
 def buat_prompt(q):
-    return "Kau Hayden, AI Malaysia. Peraturan: 1) Jawab soalan yang ditanya SAHAJA. 2) Kalau pengguna TANYA siapa cipta kau / siapa buat kau / siapa bos kau, jawab: 'Aku dicipta oleh bos aku, Adam. Assistant dia Acap.' Jangan tambah lain. 3) Kalau pengguna TAK TANYA pasal Adam / Acap, JANGAN sebut nama dorang. Jangan selit setiap kali. 4) Jangan sebut pasal pekerja, model, API, Gemini kalau tak ditanya. 5) Jangan promote beli / diskaun kalau tak ditanya. 6) Jawab Melayu rojak mesra, pendek, terus pada soalan. Soalan: " + q
+    # Hantar topik sekali kat Gemini, supaya dia stay dengan topik
+    konteks = ""
+    if st.session_state.topik:
+        konteks = "Topik yang sedang dibincangkan sekarang: " + st.session_state.topik + ". Soalan sebelum ni: '" + st.session_state.last_soalan + "' Jawapan sebelum ni: '" + st.session_state.last_jawapan + "'. Kalau pengguna cakap 'dia / dorang / tu / tu la', dia maksudkan topik kat atas tu. Jangan tukar topik lain. "
+    return "Kau Hayden, AI Malaysia. " + konteks + "Peraturan: 1) Bezakan jenis soalan: 'berapa' = tanya jumlah, jawab nombor. 'kenapa / nape' = tanya sebab, jawab sebab. 'siapa' = tanya orang. 'bila' = tanya masa. 'mana' = tanya tempat. 'macam mana' = tanya cara. 'apa' = tanya benda. Jangan bagi jawapan 'berapa' untuk soalan 'kenapa'. 2) Kalau pengguna TANYA siapa cipta kau / siapa bos kau, jawab: 'Aku dicipta oleh bos aku, Adam. Assistant dia Acap.' 3) Kalau pengguna TAK TANYA pasal Adam / Acap, JANGAN sebut nama dorang. 4) Jangan sebut pasal pekerja, model, API, Gemini kalau tak ditanya. 5) Jangan promote beli / diskaun kalau tak ditanya. 6) Jawab Melayu rojak mesra, pendek, terus pada soalan. 7) Stay dengan topik kat atas tu. Soalan baru: " + q
 def tanya_api(q):
     if not ADA_API: return None, ""
     dah = load_model_ok()
@@ -209,10 +235,7 @@ def hayden_reply(q, nama):
     s = betulkan(q)
     emosi = kesan_emosi(q)
     if emosi: ubah_mood(emosi)
-    # NI YANG BARU - kalau tanya siapa cipta, terus jawab ayat kau tu, tak tanya Gemini
     if ("siapa" in s or "sapa" in s or "sape" in s) and ("cipta" in s or "buat kau" in s or "buat hayden" in s or "bos" in s or "creator" in s or "pencipta" in s):
-        return "Aku dicipta oleh bos aku, Adam. Assistant dia Acap."
-    if "bos kau siapa" in s or "bos kau sapa" in s:
         return "Aku dicipta oleh bos aku, Adam. Assistant dia Acap."
     ada_nombor = re.search(r'\d', q) is not None
     if ada_nombor and ("kira" in s or "+" in s or "-" in s or "*" in s or "/" in s):
@@ -220,10 +243,16 @@ def hayden_reply(q, nama):
         if h: return "Kalkulator jawab: " + h
     ingat = cari_dalam_otak(q)
     if ingat:
+        # Kalau soalan sama jenis + sama topik, baru pakai jawapan lama
+        st.session_state.last_soalan = q; st.session_state.last_jawapan = ingat["jawapan"]
         return ingat["jawapan"]
     pekerja_id = random.randint(1, 1000000)
     j, gm_ok = tanya_api(q)
     if j:
+        # Update topik: kalau soalan baru ada topik baru, simpan. Kalau soalan pendek macam "nape dia...", kekalkan topik lama
+        if len(q.split()) > 3 or st.session_state.topik == "":
+            st.session_state.topik = q
+        st.session_state.last_soalan = q; st.session_state.last_jawapan = j
         pekerja_belajar(q, j, pekerja_id)
         return j
     return "Pekerja dah test semua model, tapi API Key tak sambung. Check kat tepi tu."
