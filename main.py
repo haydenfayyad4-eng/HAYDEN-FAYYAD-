@@ -2,7 +2,6 @@ import streamlit as st, json, os, time, re, urllib.request, random
 from datetime import date
 st.set_page_config(page_title="Hayden AI")
 st.title("Hayden AI")
-# PEKERJA PILIH MODEL SENDIRI - PENGGUNA TAK PAYAH PILIH
 if "mood_hayden" not in st.session_state: st.session_state.mood_hayden = "gembira"
 if "mood_score" not in st.session_state: st.session_state.mood_score = 80
 if "group_ok" not in st.session_state: st.session_state.group_ok = False
@@ -12,8 +11,7 @@ if "chat_biasa" not in st.session_state: st.session_state.chat_biasa = []
 if "api_status" not in st.session_state: st.session_state.api_status = "Belum check"
 if "api_model" not in st.session_state: st.session_state.api_model = ""
 if "api_error" not in st.session_state: st.session_state.api_error = ""
-# MODEL HAYDEN - PEKERJA YANG TENTUKAN, BUKAN PENGGUNA
-model = "Hayden Ai"
+model = "Hayden Auto"
 st.caption("Hayden rasa: " + st.session_state.mood_hayden)
 GEMINI_KEY = ""
 ADA_API = False
@@ -64,7 +62,6 @@ def load_model_ok():
     return ""
 def save_model_ok(m):
     with open("model_ok.json", "w") as f: json.dump({"model": m}, f)
-# --- PEKERJA TANYA GOOGLE SENARAI MODEL YANG BETUL - TAK TEKA LAGI ---
 def pekerja_tanya_google_senarai():
     try:
         url = "https://generativelanguage.googleapis.com/v1beta/models?key=" + GEMINI_KEY
@@ -108,10 +105,8 @@ def pekerja_check_api_auto():
             save_model_ok(gm); st.session_state.api_status = "BERSAMBUNG"; st.session_state.api_model = gm; st.session_state.api_error = ""; return True
         last_err = err
     st.session_state.api_status = "TAK BERSAMBUNG"; st.session_state.api_model = ""; st.session_state.api_error = last_err; return False
-# PEKERJA AUTO CHECK BILA APP BUKA - TAK PAYAH TEKAN BUTANG
 if ADA_API and st.session_state.api_status == "Belum check":
     pekerja_check_api_auto()
-# --- SIDEBAR - TUNJUK JE, TAK PAYAH PILIH ---
 st.sidebar.write("🔑 API KEY CHECK")
 if not ADA_API:
     st.sidebar.error("🔴 API KEY: TAK ADA")
@@ -176,12 +171,14 @@ def ubah_mood(e):
     if e == "sedih_user": st.session_state.mood_hayden = "sedih"
     if e == "sayang_user": st.session_state.mood_hayden = "sayang"; st.session_state.mood_score = 100
     if e == "maaf_user": st.session_state.mood_hayden = "gembira"; st.session_state.mood_score = 100
+def buat_prompt(q):
+    return "Kau Hayden, AI Malaysia. Peraturan PENTING, ikut 100%: 1) Jawab soalan yang ditanya SAHAJA. Jangan tambah cerita lain. 2) Jangan sebut Adam atau Acap kalau pengguna tak tanya pasal dorang. 3) Jangan sebut bos, pekerja, model, API, Gemini, atau apa-apa pasal sistem kau kalau tak ditanya. 4) Jangan tanya pengguna nak beli ke, nak diskaun ke, jangan promote apa-apa. 5) Jangan buat soalan susulan. 6) Jawab Melayu rojak mesra, pendek, terus pada soalan. Soalan: " + q
 def tanya_api(q):
     if not ADA_API: return None, ""
     dah = load_model_ok()
     if dah:
         try:
-            p1 = "Kau Hayden, AI Malaysia. Mood kau: " + st.session_state.mood_hayden + ". "; p2 = "Bos kau Adam, kawan bos Acap. "; p3 = "Jawab Melayu rojak mesra, 80 perkataan. Soalan: " + q; prompt = p1 + p2 + p3; url = "https://generativelanguage.googleapis.com/v1beta/models/" + dah + ":generateContent?key=" + GEMINI_KEY; body = {"contents": [{"parts": [{"text": prompt}]}]}; req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), headers={"Content-Type": "application/json"}, method="POST")
+            prompt = buat_prompt(q); url = "https://generativelanguage.googleapis.com/v1beta/models/" + dah + ":generateContent?key=" + GEMINI_KEY; body = {"contents": [{"parts": [{"text": prompt}]}]}; req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), headers={"Content-Type": "application/json"}, method="POST")
             with urllib.request.urlopen(req, timeout=25) as res: data = json.loads(res.read().decode("utf-8")); txt = data["candidates"][0]["content"]["parts"][0]["text"]
             if txt and len(txt) > 5: return txt, dah
         except: pass
@@ -189,7 +186,7 @@ def tanya_api(q):
     if not senarai: senarai = ["gemini-2.0-flash", "gemini-1.5-flash"]
     for gm in senarai:
         try:
-            p1 = "Kau Hayden, AI Malaysia. Mood kau: " + st.session_state.mood_hayden + ". "; p2 = "Bos kau Adam, kawan bos Acap. "; p3 = "Jawab Melayu rojak mesra, 80 perkataan. Soalan: " + q; prompt = p1 + p2 + p3; url = "https://generativelanguage.googleapis.com/v1beta/models/" + gm + ":generateContent?key=" + GEMINI_KEY; body = {"contents": [{"parts": [{"text": prompt}]}]}; req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), headers={"Content-Type": "application/json"}, method="POST")
+            prompt = buat_prompt(q); url = "https://generativelanguage.googleapis.com/v1beta/models/" + gm + ":generateContent?key=" + GEMINI_KEY; body = {"contents": [{"parts": [{"text": prompt}]}]}; req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), headers={"Content-Type": "application/json"}, method="POST")
             with urllib.request.urlopen(req, timeout=25) as res: data = json.loads(res.read().decode("utf-8")); txt = data["candidates"][0]["content"]["parts"][0]["text"]
             if txt and len(txt) > 5:
                 save_model_ok(gm); st.session_state.api_status = "BERSAMBUNG"; st.session_state.api_model = gm; return txt, gm
@@ -209,22 +206,22 @@ def kira(q):
     if h == int(h): h = int(h)
     return str(a) + " " + op + " " + str(b) + " = " + str(h)
 def hayden_reply(q, nama):
-    s = betulkan(q); gaya = "Hayden Auto - "
+    s = betulkan(q)
     emosi = kesan_emosi(q)
     if emosi: ubah_mood(emosi)
     ada_nombor = re.search(r'\d', q) is not None
     if ada_nombor and ("kira" in s or "+" in s or "-" in s or "*" in s or "/" in s):
         h = kira(q)
-        if h: return gaya + "Kalkulator jawab: " + h
+        if h: return "Kalkulator jawab: " + h
     ingat = cari_dalam_otak(q)
     if ingat:
-        return gaya + ingat["jawapan"] + " [Hayden dah belajar ni dari Pekerja #" + str(ingat["pekerja"]) + "]"
+        return ingat["jawapan"]
     pekerja_id = random.randint(1, 1000000)
     j, gm_ok = tanya_api(q)
     if j:
         pekerja_belajar(q, j, pekerja_id)
-        return gaya + j + " [Pekerja #" + str(pekerja_id) + " guna " + gm_ok + " ambik dari Gemini & dah simpan]"
-    return gaya + "Pekerja dah test semua model, tapi API Key tak sambung. Check kat tepi tu."
+        return j
+    return "Pekerja dah test semua model, tapi API Key tak sambung. Check kat tepi tu."
 if mode == "Group Chat":
     st.subheader("Group Chat - Adam dan Acap je")
     if st.session_state.nama == "":
