@@ -97,7 +97,6 @@ def pekerja_check_api():
     st.session_state.api_status = "TAK BERSAMBUNG"; st.session_state.api_model = ""; st.session_state.api_error = last_err; return False
 MODELS = ["Hayden 1.5", "Hayden 2.0", "Hayden 2.5", "Hayden 3.0", "Hayden 3.1", "Hayden 3.5", "Hayden 4.0"]
 model = st.sidebar.selectbox("Model:", MODELS)
-# --- KAT TEPI - CHECK API KEY BETUL-BETUL ---
 st.sidebar.write("---")
 st.sidebar.write("🔑 API KEY CHECK")
 if not ADA_API:
@@ -255,10 +254,8 @@ if mode == "Group Chat":
         chat = load_chat(); chat.append({"nama": st.session_state.nama, "text": soalan}); tambah_guna(model, st.session_state.nama); chat.append({"nama": "Hayden", "text": hayden_reply(soalan, st.session_state.nama, model)}); save_chat(chat); st.rerun()
     time.sleep(3); st.rerun()
 else:
-    st.subheader("AI Biasa - Taip je, Pekerja Cari Model & Hayden Belajar")
-    st.info("Flow: Kau Taip -> Hayden Check Otak -> Kalau Tak Tahu, Pekerja Test Model Mana Boleh Sambung Dengan API Key -> Pekerja Ambik Jawapan -> Hayden Belajar")
+    # YANG KAU BULAT TU DAH BUANG - TINGGAL CHAT JE
     boleh, baki = boleh_guna("Guest")
-    st.info("Guest Baki: " + str(baki) + " | Hayden dah belajar: " + str(len(load_belajar())) + " soalan | API: " + st.session_state.api_status)
     if not boleh: st.error("Guest dah habis!"); st.stop()
     for m in st.session_state.chat_biasa:
         with st.chat_message(m["role"]): st.write(m["text"])
