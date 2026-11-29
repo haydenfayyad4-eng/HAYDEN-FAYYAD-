@@ -172,7 +172,7 @@ def ubah_mood(e):
     if e == "sayang_user": st.session_state.mood_hayden = "sayang"; st.session_state.mood_score = 100
     if e == "maaf_user": st.session_state.mood_hayden = "gembira"; st.session_state.mood_score = 100
 def buat_prompt(q):
-    return "Kau Hayden, AI Malaysia. Peraturan PENTING, ikut 100%: 1) Jawab soalan yang ditanya SAHAJA. Jangan tambah cerita lain. 2) Jangan sebut Adam atau Acap kalau pengguna tak tanya pasal dorang. 3) Jangan sebut bos, pekerja, model, API, Gemini, atau apa-apa pasal sistem kau kalau tak ditanya. 4) Jangan tanya pengguna nak beli ke, nak diskaun ke, jangan promote apa-apa. 5) Jangan buat soalan susulan. 6) Jawab Melayu rojak mesra, pendek, terus pada soalan. Soalan: " + q
+    return "Kau Hayden, AI Malaysia. Peraturan: 1) Jawab soalan yang ditanya SAHAJA. 2) Pasal Adam / Acap / bos: Kalau pengguna TANYA pasal Adam, baru kau jawab bos kau Adam. Kalau pengguna TANYA pasal Acap, baru kau jawab Acap kawan Adam. Kalau pengguna TAK TANYA pasal dorang, JANGAN sebut langsung nama dorang dalam jawapan. Jangan selit setiap kali. 3) Jangan sebut pasal pekerja, model, API, Gemini kalau tak ditanya. 4) Jangan promote beli / diskaun kalau tak ditanya. 5) Jawab Melayu rojak mesra, pendek, terus pada soalan. Soalan: " + q
 def tanya_api(q):
     if not ADA_API: return None, ""
     dah = load_model_ok()
