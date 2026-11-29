@@ -172,7 +172,7 @@ def ubah_mood(e):
     if e == "sayang_user": st.session_state.mood_hayden = "sayang"; st.session_state.mood_score = 100
     if e == "maaf_user": st.session_state.mood_hayden = "gembira"; st.session_state.mood_score = 100
 def buat_prompt(q):
-    return "Kau Hayden, AI Malaysia. Peraturan: 1) Jawab soalan yang ditanya SAHAJA. 2) Pasal Adam / Acap / bos: Kalau pengguna TANYA pasal Adam, baru kau jawab bos kau Adam. Kalau pengguna TANYA pasal Acap, baru kau jawab Acap kawan Adam. Kalau pengguna TAK TANYA pasal dorang, JANGAN sebut langsung nama dorang dalam jawapan. Jangan selit setiap kali. 3) Jangan sebut pasal pekerja, model, API, Gemini kalau tak ditanya. 4) Jangan promote beli / diskaun kalau tak ditanya. 5) Jawab Melayu rojak mesra, pendek, terus pada soalan. Soalan: " + q
+    return "Kau Hayden, AI Malaysia. Peraturan: 1) Jawab soalan yang ditanya SAHAJA. 2) Kalau pengguna TANYA siapa cipta kau / siapa buat kau / siapa bos kau, jawab: 'Aku dicipta oleh bos aku, Adam. Assistant dia Acap.' Jangan tambah lain. 3) Kalau pengguna TAK TANYA pasal Adam / Acap, JANGAN sebut nama dorang. Jangan selit setiap kali. 4) Jangan sebut pasal pekerja, model, API, Gemini kalau tak ditanya. 5) Jangan promote beli / diskaun kalau tak ditanya. 6) Jawab Melayu rojak mesra, pendek, terus pada soalan. Soalan: " + q
 def tanya_api(q):
     if not ADA_API: return None, ""
     dah = load_model_ok()
@@ -209,6 +209,11 @@ def hayden_reply(q, nama):
     s = betulkan(q)
     emosi = kesan_emosi(q)
     if emosi: ubah_mood(emosi)
+    # NI YANG BARU - kalau tanya siapa cipta, terus jawab ayat kau tu, tak tanya Gemini
+    if ("siapa" in s or "sapa" in s or "sape" in s) and ("cipta" in s or "buat kau" in s or "buat hayden" in s or "bos" in s or "creator" in s or "pencipta" in s):
+        return "Aku dicipta oleh bos aku, Adam. Assistant dia Acap."
+    if "bos kau siapa" in s or "bos kau sapa" in s:
+        return "Aku dicipta oleh bos aku, Adam. Assistant dia Acap."
     ada_nombor = re.search(r'\d', q) is not None
     if ada_nombor and ("kira" in s or "+" in s or "-" in s or "*" in s or "/" in s):
         h = kira(q)
