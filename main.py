@@ -14,6 +14,7 @@ DATA = load_pekerja()
 if "mood_hayden" not in st.session_state: st.session_state.mood_hayden = "gembira"
 if "mood_score" not in st.session_state: st.session_state.mood_score = 80
 if "group_ok" not in st.session_state: st.session_state.group_ok = False
+if "nak_group" not in st.session_state: st.session_state.nak_group = False
 if "nama" not in st.session_state: st.session_state.nama = ""
 if "chat_biasa" not in st.session_state: st.session_state.chat_biasa = []
 st.caption("Hayden rasa: " + st.session_state.mood_hayden)
@@ -33,12 +34,16 @@ st.sidebar.info("Kau guna " + model)
 st.sidebar.write("Mood: " + st.session_state.mood_hayden)
 st.sidebar.progress(st.session_state.mood_score / 100)
 if st.sidebar.button("Pujuk Hayden"): st.session_state.mood_hayden = "gembira"; st.session_state.mood_score = 95; st.rerun()
+mode = "AI Biasa"
 if not st.session_state.group_ok:
-    kod = st.sidebar.text_input("Kod:", type="password")
-    if kod == GROUP_KOD: st.session_state.group_ok = True; st.rerun()
-    mode = "AI Biasa"
+    if st.sidebar.button("Group Chat"):
+        st.session_state.nak_group = True; st.rerun()
+    if st.session_state.nak_group:
+        kod = st.sidebar.text_input("Kod Group:", type="password")
+        if kod == GROUP_KOD: st.session_state.group_ok = True; st.session_state.nak_group = False; st.rerun()
+        if st.sidebar.button("Batal"): st.session_state.nak_group = False; st.rerun()
 else:
-    if st.sidebar.button("Tutup Group Chat"): st.session_state.group_ok = False; st.rerun()
+    if st.sidebar.button("Tutup Group Chat"): st.session_state.group_ok = False; st.session_state.nak_group = False; st.rerun()
     mode = st.sidebar.radio("Masuk mana?", ["Group Chat", "AI Biasa"])
 LIMIT = 5000
 HARI = str(date.today())
