@@ -17,7 +17,9 @@ if "group_ok" not in st.session_state: st.session_state.group_ok = False
 if "nak_group" not in st.session_state: st.session_state.nak_group = False
 if "nama" not in st.session_state: st.session_state.nama = ""
 if "chat_biasa" not in st.session_state: st.session_state.chat_biasa = []
-if "model_ok" not in st.session_state: st.session_state.model_ok = ""
+if "api_status" not in st.session_state: st.session_state.api_status = "Belum check"
+if "api_model" not in st.session_state: st.session_state.api_model = ""
+if "api_error" not in st.session_state: st.session_state.api_error = ""
 st.caption("Hayden rasa: " + st.session_state.mood_hayden)
 GEMINI_KEY = ""
 ADA_API = False
@@ -38,7 +40,6 @@ def status_orang(nama):
     p = load_presence(); last = p.get(nama, 0); now = time.time()
     if now - last < 15: return "🟢 Online"
     else: return "⚫ Offline"
-# --- OTAK HAYDEN - BELAJAR SENDIRI ---
 def load_belajar():
     if not os.path.exists("belajar.json"): return []
     try:
@@ -61,7 +62,6 @@ def pekerja_belajar(q, jawapan, pekerja_id):
     otak.append({"soalan": q, "jawapan": jawapan, "pekerja": pekerja_id, "masa": time.time()})
     if len(otak) > 1000: otak = otak[-1000:]
     save_belajar(otak)
-# --- PEKERJA CARI MODEL MANA BOLEH SAMBUNG DENGAN API KEY ---
 def load_model_ok():
     if os.path.exists("model_ok.json"):
         try:
@@ -78,31 +78,51 @@ def test_satu_model(gm, q_test="hai"):
         with urllib.request.urlopen(req, timeout=15) as res:
             data = json.loads(res.read().decode("utf-8"))
             txt = data["candidates"][0]["content"]["parts"][0]["text"]
-            if txt and len(txt) > 2: return True, txt
-            return False, ""
+            if txt and len(txt) > 2: return True, txt, ""
+            return False, "", "Jawapan kosong"
     except Exception as e:
-        return False, str(e)[:100]
-def pekerja_cari_model():
-    dah = load_model_ok()
-    if dah: return dah
+        return False, "", str(e)[:150]
+def pekerja_check_api():
+    if not ADA_API:
+        st.session_state.api_status = "TAK BERSAMBUNG"; st.session_state.api_error = "Tak ada API Key dalam Secrets"; st.session_state.api_model = ""; return False
     senarai = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.0-flash-lite", "gemini-1.5-flash", "gemini-1.5-pro", "gemini-1.5-flash-8b"]
+    dah = load_model_ok()
+    if dah: senarai = [dah] + [x for x in senarai if x != dah]
+    last_err = ""
     for gm in senarai:
-        ok, _ = test_satu_model(gm)
+        ok, _, err = test_satu_model(gm)
         if ok:
-            save_model_ok(gm); st.session_state.model_ok = gm; return gm
-    return ""
+            save_model_ok(gm); st.session_state.api_status = "BERSAMBUNG"; st.session_state.api_model = gm; st.session_state.api_error = ""; return True
+        last_err = err
+    st.session_state.api_status = "TAK BERSAMBUNG"; st.session_state.api_model = ""; st.session_state.api_error = last_err; return False
 MODELS = ["Hayden 1.5", "Hayden 2.0", "Hayden 2.5", "Hayden 3.0", "Hayden 3.1", "Hayden 3.5", "Hayden 4.0"]
 model = st.sidebar.selectbox("Model:", MODELS)
-if ADA_API: st.sidebar.success("Gemini Connected!")
-else: st.sidebar.error("GEMINI TAK CONNECT!")
-model_ok = load_model_ok()
-if model_ok: st.sidebar.write("Pekerja jumpa: " + model_ok)
-else: st.sidebar.write("Pekerja belum jumpa model lagi")
-if st.sidebar.button("Suruh Pekerja Cari Model"):
-    with st.spinner("Pekerja tengah test satu-satu model mana boleh sambung dengan API Key kau..."):
-        jumpa = pekerja_cari_model()
-    if jumpa: st.sidebar.success("Jumpa! " + jumpa); st.rerun()
-    else: st.sidebar.error("Tak jumpa langsung. Check API Key kau.")
+# --- KAT TEPI - CHECK API KEY BETUL-BETUL ---
+st.sidebar.write("---")
+st.sidebar.write("🔑 API KEY CHECK")
+if not ADA_API:
+    st.sidebar.error("🔴 API KEY: TAK ADA")
+    st.sidebar.write("Masukkan API Key dalam Secrets dulu")
+else:
+    if st.session_state.api_status == "BERSAMBUNG":
+        st.sidebar.success("🟢 API KEY: BERSAMBUNG")
+        st.sidebar.write("Model: " + st.session_state.api_model)
+    elif st.session_state.api_status == "TAK BERSAMBUNG":
+        st.sidebar.error("🔴 API KEY: TAK BERSAMBUNG")
+        st.sidebar.write("Sebab: " + st.session_state.api_error)
+    else:
+        dah = load_model_ok()
+        if dah:
+            st.sidebar.success("🟢 API KEY: BERSAMBUNG (Last Check)")
+            st.sidebar.write("Model: " + dah)
+        else:
+            st.sidebar.warning("🟡 API KEY: BELUM CHECK")
+            st.sidebar.write("Tekan butang bawah untuk check")
+    if st.sidebar.button("🔍 Check API Key Sekarang"):
+        with st.spinner("Pekerja tengah test API Key kau..."):
+            pekerja_check_api()
+        st.rerun()
+    if st.session_state.api_model: st.sidebar.write("Pekerja jumpa: " + st.session_state.api_model)
 st.sidebar.info("Kau guna " + model)
 st.sidebar.write("Mood: " + st.session_state.mood_hayden)
 st.sidebar.progress(st.session_state.mood_score / 100)
@@ -161,11 +181,9 @@ def ubah_mood(e):
     if e == "maaf_user": st.session_state.mood_hayden = "gembira"; st.session_state.mood_score = 100
 def tanya_api(q, pilihan):
     if not ADA_API: return None, ""
-    # 1. Kalau dah jumpa model yang boleh, pakai tu dulu
     dah = load_model_ok()
     senarai = []
     if dah: senarai.append(dah)
-    # 2. Kalau belum jumpa / yang dah jumpa tu gagal, pekerja test semua
     for gm in ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.0-flash-lite", "gemini-1.5-flash", "gemini-1.5-pro", "gemini-1.5-flash-8b"]:
         if gm not in senarai: senarai.append(gm)
     for gm in senarai:
@@ -173,9 +191,9 @@ def tanya_api(q, pilihan):
             p1 = "Kau Hayden, AI Malaysia. Mood kau: " + st.session_state.mood_hayden + ". "; p2 = "Bos kau Adam, kawan bos Acap. "; p3 = "Model kau: " + pilihan + ". Jawab Melayu rojak mesra, 80 perkataan. Soalan: " + q; prompt = p1 + p2 + p3; url = "https://generativelanguage.googleapis.com/v1beta/models/" + gm + ":generateContent?key=" + GEMINI_KEY; body = {"contents": [{"parts": [{"text": prompt}]}]}; req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), headers={"Content-Type": "application/json"}, method="POST")
             with urllib.request.urlopen(req, timeout=25) as res: data = json.loads(res.read().decode("utf-8")); txt = data["candidates"][0]["content"]["parts"][0]["text"]
             if txt and len(txt) > 5:
-                save_model_ok(gm); st.session_state.model_ok = gm; return txt, gm
+                save_model_ok(gm); st.session_state.api_status = "BERSAMBUNG"; st.session_state.api_model = gm; return txt, gm
         except: continue
-    return None, ""
+    st.session_state.api_status = "TAK BERSAMBUNG"; return None, ""
 def kira(q):
     cari = re.search(r'(\d+)\s*([\+\-\*\/x])\s*(\d+)', q)
     if not cari: return None
@@ -205,7 +223,7 @@ def hayden_reply(q, nama, pilihan):
     if j:
         pekerja_belajar(q, j, pekerja_id)
         return gaya + j + " [Pekerja #" + str(pekerja_id) + " guna " + gm_ok + " ambik dari Gemini & dah simpan]"
-    return gaya + "Pekerja dah test semua model, tapi API Key tak sambung. Check API Key kat Secrets."
+    return gaya + "Pekerja dah test semua model, tapi API Key tak sambung. Check kat tepi tu."
 if mode == "Group Chat":
     st.subheader("Group Chat - Adam dan Acap je")
     if st.session_state.nama == "":
@@ -238,9 +256,9 @@ if mode == "Group Chat":
     time.sleep(3); st.rerun()
 else:
     st.subheader("AI Biasa - Taip je, Pekerja Cari Model & Hayden Belajar")
-    st.info("Flow: Kau Taip -> Hayden Check Otak -> Kalau Tak Tahu, Pekerja Test Model Mana Boleh Sambung Dengan API Key -> Pekerja Ambik Jawapan Dari Model Tu -> Pekerja Simpan -> Hayden Belajar")
+    st.info("Flow: Kau Taip -> Hayden Check Otak -> Kalau Tak Tahu, Pekerja Test Model Mana Boleh Sambung Dengan API Key -> Pekerja Ambik Jawapan -> Hayden Belajar")
     boleh, baki = boleh_guna("Guest")
-    st.info("Guest Baki: " + str(baki) + " | Hayden dah belajar: " + str(len(load_belajar())) + " soalan | Model ok: " + (load_model_ok() or "Belum cari"))
+    st.info("Guest Baki: " + str(baki) + " | Hayden dah belajar: " + str(len(load_belajar())) + " soalan | API: " + st.session_state.api_status)
     if not boleh: st.error("Guest dah habis!"); st.stop()
     for m in st.session_state.chat_biasa:
         with st.chat_message(m["role"]): st.write(m["text"])
