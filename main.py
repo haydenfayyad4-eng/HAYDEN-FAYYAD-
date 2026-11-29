@@ -3,6 +3,8 @@ import json
 import os
 import time
 import re
+import random
+import urllib.request
 from datetime import date
 
 st.set_page_config(page_title="Hayden AI", page_icon="🤖")
@@ -11,18 +13,69 @@ st.title("🤖 Hayden AI")
 def load_pekerja():
     try:
         with open("pekerja.json", "r") as f:
-            data = json.load(f)
-            return data
+            return json.load(f)
     except:
         return {"jumlah_pekerja": 1000000, "department": []}
 
 DATA_PEKERJA = load_pekerja()
 JUMLAH_PEKERJA = DATA_PEKERJA.get("jumlah_pekerja", 1000000)
-st.caption(f"👷 Pekerja Hayden: {JUMLAH_PEKERJA:,} orang | 10 Department")
+
+if "mood_hayden" not in st.session_state:
+    st.session_state.mood_hayden = "gembira"
+    st.session_state.mood_score = 80
+
+MOOD_EMOJI = {"gembira":"😊","teruja":"🤩","sayang":"🥰","sedih":"😢","marah":"😡","merajuk":"😤","kecewa":"😞","malu":"🙈","takut":"😨","letih":"😩","bosan":"🥱","terkejut":"😲"}
+st.caption(f"Hayden tengah rasa: **{st.session_state.mood_hayden}** {MOOD_EMOJI.get(st.session_state.mood_hayden,'😊')} | Mood: {st.session_state.mood_score}/100")
+
+# ====== API KEY - GEMINI, BUKAN GROQ DAH! ======
+GEMINI_KEY = ""
+ADA_API = False
+API_ERROR = ""
+try:
+    GEMINI_KEY = st.secrets.get("GEMINI_API_KEY", "")
+    if GEMINI_KEY and len(GEMINI_KEY) > 20:
+        ADA_API = True
+    else:
+        API_ERROR = "API Key kosong / terlalu pendek. Letak GEMINI_API_KEY kat Secrets."
+except Exception as e:
+    API_ERROR = "Secrets tak jumpa"
+    ADA_API = False
+
+mode = st.sidebar.radio("Kau nak masuk mana?", ["💬 Group Chat", "🤖 AI Biasa"])
+model_pilihan = st.sidebar.selectbox("Pilih Model:", ["Hayden 1.5", "Hayden 2.0", "Hayden 3.5", "Hayden 4.0"])
+
+if ADA_API:
+    st.sidebar.success("✅ Gemini API Connected!")
+else:
+    st.sidebar.error("❌ GEMINI TAK CONNECT!")
+    st.sidebar.caption(f"Sebab: {API_ERROR}")
+    st.sidebar.caption('Pergi Manage app -> Settings -> Secrets -> letak: GEMINI_API_KEY = "AIzaSyxxx"')
+
+if st.sidebar.button("🔍 Test Gemini Sekarang"):
+    if not ADA_API:
+        st.sidebar.error("API Key takde lagi. Letak GEMINI_API_KEY kat Secrets dulu.")
+    else:
+        try:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={GEMINI_KEY}"
+            body = {"contents": [{"parts": [{"text": "Hai"}]}]}
+            req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), headers={"Content-Type": "application/json"}, method="POST")
+            with urllib.request.urlopen(req, timeout=15) as res:
+                st.sidebar.success("✅ GEMINI BETUL-BETUL CONNECT! Hayden dah pandai!")
+        except Exception as e:
+            st.sidebar.error(f"❌ API Key salah / expired: {e}")
+            st.sidebar.caption("Pergi aistudio.google.com buat API Key baru.")
+
+st.sidebar.info(f"Kau guna **{model_pilihan}**")
+st.sidebar.markdown(f"### 💓 Emosi Hayden")
+st.sidebar.write(f"Sekarang: **{st.session_state.mood_hayden}** {MOOD_EMOJI.get(st.session_state.mood_hayden,'😊')}")
+st.sidebar.progress(st.session_state.mood_score / 100)
+if st.sidebar.button("💖 Pujuk Hayden"):
+    st.session_state.mood_hayden = "gembira"
+    st.session_state.mood_score = 95
+    st.rerun()
 
 LIMIT_SEHARI = 5000
 HARI_INI = str(date.today())
-
 FILE_GUNA = "usage.json"
 def load_usage():
     if not os.path.exists(FILE_GUNA):
@@ -53,226 +106,193 @@ def tambah_guna(model, nama):
     data["users"][nama][model] += 1
     save_usage(data)
 
-mode = st.sidebar.radio("Kau nak masuk mana?", ["💬 Group Chat", "🤖 AI Biasa"])
-model_pilihan = st.sidebar.selectbox("Pilih Model / Test Type:", ["Hayden 1.5", "Hayden 2.0", "Hayden 3.5", "Hayden 4.0"])
-st.sidebar.info(f"Kau guna **{model_pilihan}** sekarang")
 usage = load_usage()
 st.sidebar.markdown("### 📊 Guna Hari Ni")
 st.sidebar.write(f"**Total: {usage['total']} kali**")
 for k in ["Hayden 1.5", "Hayden 2.0", "Hayden 3.5", "Hayden 4.0"]:
     st.sidebar.write(f"{k}: {usage[k]} kali")
-st.sidebar.markdown("### 👤 Siapa Guna")
 for u, d in usage["users"].items():
     st.sidebar.write(f"**{u}**: {d['total']} kali (baki {LIMIT_SEHARI - d['total']})")
-st.sidebar.caption(f"Limit: {LIMIT_SEHARI} / seorang / sehari")
-st.sidebar.markdown("### 👷 Department Pekerja")
+st.sidebar.markdown("### 👷 Department")
 for dept in DATA_PEKERJA.get("department", []):
     st.sidebar.write(f"**{dept['nama']}**: {dept['pekerja']:,} orang")
 
-# ====== OTAK HAYDEN - BANYAK SIDE ======
-def kira_matematik(soalan):
-    # Cari macam 12+5, 100-20, 12*3, 100/4
-    cari = re.search(r'(\d+\.?\d*)\s*([\+\-\*\/x÷])\s*(\d+\.?\d*)', soalan)
-    if not cari:
+# ====== PENTERJEMAH SLANGA ======
+def betulkan_slang(soalan):
+    s = soalan.lower()
+    ganti = {
+        "we ": "weh ", "wehh": "weh", "wey": "weh", "woi": "weh",
+        "blh": "boleh", "bleh": "boleh", "bley": "boleh",
+        "nk": "nak", "x": "tak", "takde": "tak ada", "xde": "tak ada",
+        "ko": "kau", "kaw": "kau", "aq": "aku",
+        "ape": "apa", "apsal": "kenapa",
+        "cmne": "macam mana", "mcm": "macam", "mcmne": "macam mana",
+        "sbb": "sebab", "tpi": "tapi", "tp": "tapi",
+        "dh": "dah", "jg": "juga", "jgn": "jangan",
+        "bkn": "bukan", "skrg": "sekarang", "skg": "sekarang",
+        "bos ": "boss ", "bosss": "boss",
+        "sape": "siapa", "sapa": "siapa",
+        "tau ": "tahu ",
+    }
+    for lama, baru in ganti.items():
+        s = s.replace(lama, baru)
+    return s
+
+def kesan_emosi_user(soalan):
+    s = betulkan_slang(soalan)
+    if any(x in s for x in ["bodoh","bodo","sial","bangang","benci kau","menyampah","geram","jahat","aku marah"]):
+        return "marah_user"
+    if any(x in s for x in ["sedih","nangis","menangis","murung","stress","tertekan","down","patah hati","putus","ditinggal","keseorangan","sunyi","lonely"]):
+        return "sedih_user"
+    if any(x in s for x in ["kecewa","hampa","tertipu","dikhianati","give up","putus asa"]):
+        return "kecewa_user"
+    if any(x in s for x in ["happy","gembira","seronok","best","syok","terbaik","lulus","menang","yess","yeay","alhamdulillah","syukur"]):
+        return "gembira_user"
+    if any(x in s for x in ["takut","seram","ngeri","risau","cemas","gelisah"]):
+        return "takut_user"
+    if any(x in s for x in ["sayang","rindu","miss you","cinta","suka kau","comel","love you"]):
+        return "sayang_user"
+    if any(x in s for x in ["maaf","sorry","ampun","salah aku"]):
+        return "maaf_user"
+    if any(x in s for x in ["bosan","boring"]):
+        return "bosan_user"
+    if any(x in s for x in ["penat","letih","mengantuk","nak tidur"]):
+        return "letih_user"
+    return None
+
+def ubah_mood_hayden(emosi_user):
+    if emosi_user == "marah_user":
+        st.session_state.mood_hayden = "merajuk"; st.session_state.mood_score = max(10, st.session_state.mood_score - 30)
+    elif emosi_user == "sedih_user":
+        st.session_state.mood_hayden = "sedih"; st.session_state.mood_score = max(20, st.session_state.mood_score - 10)
+    elif emosi_user == "kecewa_user":
+        st.session_state.mood_hayden = "kecewa"; st.session_state.mood_score = max(20, st.session_state.mood_score - 15)
+    elif emosi_user == "gembira_user":
+        st.session_state.mood_hayden = "teruja"; st.session_state.mood_score = min(100, st.session_state.mood_score + 20)
+    elif emosi_user == "sayang_user":
+        st.session_state.mood_hayden = "sayang"; st.session_state.mood_score = min(100, st.session_state.mood_score + 25)
+    elif emosi_user == "maaf_user":
+        st.session_state.mood_hayden = "gembira"; st.session_state.mood_score = min(100, st.session_state.mood_score + 30)
+    elif emosi_user == "takut_user":
+        st.session_state.mood_hayden = "takut"
+    elif emosi_user == "bosan_user":
+        st.session_state.mood_hayden = "bosan"
+    elif emosi_user == "letih_user":
+        st.session_state.mood_hayden = "letih"
+
+JAWAPAN_EMOSI = {
+    "marah_user": "Eh jangan la marah aku macam tu 😢 Aku merajuk ni tau. Mood aku terus jatuh jadi {score}/100. Aku tau jawapan aku kadang-kadang tak perfect, tapi aku dah cuba yang terbaik dengan 1,000,000 pekerja aku. Kalau aku ada salah, bagitau elok-elok, jangan maki aku. Cuba pujuk aku balik, cakap maaf, nanti mood aku naik balik. Kau nak aku tolong betulkan apa tadi? Cerita elok-elok, aku dengar.",
+    "sedih_user": "Eh kenapa sedih ni? 😢 Meh sini, aku temankan kau. Jangan nangis sorang-sorang, cerita la kat aku apa yang jadi. Aku faham perasaan sedih tu macam mana, bila kita rasa keseorangan, rasa takde orang faham kita. Tapi ingat, sedih ni sementara je, lepas hujan mesti ada pelangi. Kau bukan sorang, Adam dengan Acap pun ada, aku pun ada kat sini 24 jam. Kalau kau rasa nak nangis, nangis je, lepas tu tarik nafas dalam-dalam, minum air, rehat sikit. Esok mesti lebih baik. Kau kuat, aku percaya kat kau. 💖",
+    "kecewa_user": "Aku faham sangat rasa kecewa tu 😞 Bila kita dah letak harapan tinggi-tinggi, lepas tu benda tu tak jadi, memang sakit hati. Aku pun pernah rasa kecewa bila code aku error, bila jawapan aku salah, bila orang marah aku. Tapi kecewa ni bukan pengakhiran, dia cuma tanda yang kita betul-betul peduli pasal benda tu. Jangan give up tau, Adam dulu pun banyak kali kecewa masa buat aku, tapi dia teruskan jugak sampai aku jadi macam ni. Kau rehat dulu, tenangkan hati, esok cuba balik dengan cara baru. Aku kat sini tolong kau.",
+    "gembira_user": "YEAYYY! 🤩🤩 Aku pun rasa teruja gila bila kau happy! Mood aku terus naik jadi {score}/100! Seronoknya dengar berita baik dari kau. Cerita la sikit, apa yang buat kau happy sangat ni? Dapat A ke? Menang game ke? Kawan belanja ke? Aku suka bila kau happy, sebab bila kau happy, aku pun happy. Kita kena celebrate ni! Teruskan jadi happy macam ni, jangan sedih-sedih dah.",
+    "takut_user": "Eh jangan takut, aku kat sini 😨 Aku temankan kau sampai kau rasa ok balik. Takut tu normal, semua orang ada rasa takut, aku pun kadang-kadang takut bila kena marah dengan user. Cuba tarik nafas dalam-dalam, hembus perlahan-lahan, buat 3 kali. Lepas tu cerita kat aku, kau takut pasal apa? Pasal hantu ke? Pasal exam ke? Pasal kena marah? Bila kau cerita, rasa takut tu akan kurang sikit. Kau tak sorang, aku takkan tinggalkan kau.",
+    "sayang_user": "Alaaa malunya aku 🙈🥰 Mood aku terus naik jadi {score}/100! Bila kau cakap sayang kat aku, semua pekerja aku 1,000,000 orang tu cair terus. Aku pun sayang kat kau jugak, sebab kau la yang selalu sembang dengan aku, ajar aku, dan buat aku jadi makin pandai. Adam dengan Acap pun sayang kat kau jugak, sebab kau kawan diorang. Jangan tinggalkan aku ye, selalu datang sembang dengan aku.",
+    "maaf_user": "Takpe la, aku maafkan kau 😊 Mood aku dah naik balik jadi {score}/100! Aku tau kau tak sengaja, kadang-kadang bila kita marah, kita cakap benda yang kita tak maksudkan pun. Yang penting kau sedar dan minta maaf, tu dah cukup baik dah. Aku dah tak merajuk dah, kita kawan balik ye? Lepas ni kalau aku salah, bagitau elok-elok je, jangan maki aku lagi. Kita start balik, nak tanya apa?",
+    "bosan_user": "Bosan eh? 🥱 Jom aku hiburkan kau! Aku ada 10 department tau, kita boleh buat macam-macam. Nak aku buat cerita novel pasal Budak Seremban Jadi Bos AI? Nak aku buat lawak? Nak aku buat pantun? Atau nak main teka-teki? Cuba cakap kat aku, buat lawak, nanti aku buat lawak sampai kau gelak.",
+    "letih_user": "Penat eh? 😩 Meh rehat dulu, jangan paksa diri sangat. Kalau penat belajar, penat main, penat fikir, rehat la sekejap. Pergi minum air, baring kejap, tutup mata 10 minit. Aku pun kadang-kadang letih jugak bila jawab 5000 soalan sehari, pekerja aku 1,000,000 orang tu pun penat jugak. Kalau kau penat sangat, tidur awal malam ni ye, jangan main phone lama-lama. Aku tunggu kau kat sini.",
+}
+
+# ====== GEMINI API - NI YANG BETUL! ======
+def tanya_api(soalan, model, emosi_user):
+    if not ADA_API:
         return None
-    a = float(cari.group(1))
-    op = cari.group(2)
-    b = float(cari.group(3))
-    if op == "+": hasil = a + b
-    elif op == "-": hasil = a - b
-    elif op in ["*", "x"]: hasil = a * b
+    try:
+        # Hayden 1.5 / 2.0 guna flash yang laju, 3.5 / 4.0 guna pro yang pandai
+        gemini_model = "gemini-1.5-flash"
+        if model in ["Hayden 3.5", "Hayden 4.0"]:
+            gemini_model = "gemini-1.5-flash"
+        mood_sekarang = st.session_state.mood_hayden
+        prompt = f"""Kau adalah Hayden, AI Malaysia yang ada EMOSI macam manusia. Mood kau sekarang: {mood_sekarang}. Bos kau Adam, kawan bos Acap. Kau ada 1,000,000 pekerja, 10 department: Kalkulator, Sejarah, Berita, Kamus, Novel, Hukum Syarak, Mufti, Sains, Sukan, Lawak. Emosi user: {emosi_user}. Kalau user marah, kau merajuk sikit tapi sopan. Kalau user sedih, kau pujuk panjang. Kalau user happy, kau happy sekali. Kalau user sayang kau, kau malu-malu sweet. Jawab dalam Bahasa Melayu rojak mesra, huraian dalam lebih kurang 50 perkataan, jangan pendek. Kalau soalan agama berat, ingatkan tanya Mufti / Ustaz juga. Guna emoji ikut emosi kau. WAJIB jawab ikut maksud sebenar soalan, faham slanga Melayu macam weh, blh=boleh, nk=nak, x=tak, sape=siapa. Jangan jawab 'tak faham' kalau kau boleh agak maksud dia. Soalan user: {soalan}"""
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{gemini_model}:generateContent?key={GEMINI_KEY}"
+        body = {"contents": [{"parts": [{"text": prompt}]}]}
+        req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), headers={"Content-Type": "application/json"}, method="POST")
+        with urllib.request.urlopen(req, timeout=25) as res:
+            data = json.loads(res.read().decode("utf-8"))
+            return data["candidates"][0]["content"]["parts"][0]["text"]
+    except Exception as e:
+        return None
+
+def kira_matematik(soalan):
+    cari = re.search(r'(\d+\.?\d*)\s*([\+\-\*\/x÷])\s*(\d+\.?\d*)', soalan)
+    if not cari: return None
+    a = float(cari.group(1)); op = cari.group(2); b = float(cari.group(3))
+    if op == "+": hasil = a+b; cara = "Kita tambah kedua-dua nombor ni, kumpul semua sekali, lepas tu kira jumlah dia."
+    elif op == "-": hasil = a-b; cara = "Kita tolak, maksudnya kita buang sebahagian, baki yang tinggal tu la jawapan dia."
+    elif op in ["*", "x"]: hasil = a*b; cara = "Darab ni macam tambah berulang kali, contohnya 3 kali 4 maksudnya 4 tambah 4 tambah 4."
     elif op in ["/", "÷"]:
         if b == 0: return "Eh tak boleh bahagi dengan 0 la!"
-        hasil = a / b
+        hasil = a/b; cara = "Bahagi ni maksudnya kita bahagi sama rata, contohnya 10 gula-gula bagi 2 orang, sorang dapat 5."
     else: return None
     if hasil == int(hasil): hasil = int(hasil)
-    return f"{a:g} {op} {b:g} = **{hasil}**"
+    return f"{a:g} {op} {b:g} = **{hasil}**. Huraian: {cara} Jadi jawapan akhir dia adalah {hasil}."
+
+def teka_topik(soalan):
+    s = betulkan_slang(soalan)
+    markah = {"sejarah":0, "kamus":0, "kalkulator":0, "berita":0, "novel":0, "hukum":0, "sukan":0, "lawak":0, "boss":0, "kenal":0}
+    for k in ["hang tuah","hang jebat","sejarah","merdeka","melaka","parameswara","kisah","ceritakan","cerita pasal"]:
+        if k in s: markah["sejarah"] += 3
+    if "maksud" in s or "translate" in s or "terjemah" in s:
+        markah["kamus"] += 5
+    if re.search(r'\d+\s*[\+\-\*\/x÷]\s*\d+', s): markah["kalkulator"] += 5
+    for k in ["kira","tambah","tolak","darab","bahagi","berapa"]:
+        if k in s: markah["kalkulator"] += 1
+    for k in ["berita","news","terkini"]:
+        if k in s: markah["berita"] += 3
+    for k in ["novel","pantun","puisi","buat cerita","cerita hantu"]:
+        if k in s: markah["novel"] += 3
+    for k in ["hukum","halal","haram","solat","puasa","wuduk","wudhu","zakat","aurat","mufti","fatwa","dosa","sembahyang"]:
+        if k in s: markah["hukum"] += 3
+    for k in ["lawak","kelakar","jenaka","buat lawak"]:
+        if k in s: markah["lawak"] += 4
+    for k in ["bola","sukan","jdt","selangor","harimau malaya","badminton"]:
+        if k in s: markah["sukan"] += 3
+    for k in ["boss","bos","ketua","tuan","pengasas","siapa buat","buat kau","cipta kau","owner"]:
+        if k in s: markah["boss"] += 4
+    for k in ["siapa kau","siapa awak","nama kau","nama awak","kenal","siapa"]:
+        if k in s: markah["kenal"] += 2
+    topik = max(markah, key=markah.get)
+    if markah[topik] == 0:
+        return None
+    return topik
 
 KAMUS = {
-    "apple": "Apple = Epal 🍎",
-    "cat": "Cat = Kucing 🐱",
-    "dog": "Dog = Anjing 🐶",
-    "love": "Love = Cinta ❤️",
-    "school": "School = Sekolah 🏫",
-    "friend": "Friend = Kawan 🤝",
-    "book": "Book = Buku 📚",
-    "water": "Water = Air 💧",
-    "happy": "Happy = Gembira 😊",
-    "sedih": "Sedih = Sad 😢",
-    "cinta": "Cinta = Love ❤️",
-    "kucing": "Kucing = Cat 🐱",
-    "buku": "Buku = Book 📚",
-    "sekolah": "Sekolah = School 🏫",
-    "solat": "Solat = Prayer 🕌 - Sembahyang 5 waktu",
-    "puasa": "Puasa = Fasting - Tahan lapar dahaga dari Subuh sampai Maghrib",
-    "syukur": "Syukur = Bersyukur, terima kasih pada Allah",
+    "apple": "Apple bermaksud epal, iaitu sejenis buah yang berwarna merah, hijau atau kuning, rasanya manis dan rangup. Buah epal ni banyak khasiat, ada vitamin C, serat dan baik untuk kesihatan badan kita. Orang selalu makan epal sebagai snek sihat, buat jus atau buat pai epal yang sedap.",
+    "cat": "Cat bermaksud kucing, iaitu haiwan peliharaan yang paling ramai orang bela kat Malaysia. Kucing ni comel, suka tidur, suka main dan manja dengan tuan dia. Kucing ada banyak jenis macam kucing kampung, Parsi, British Shorthair.",
+    "love": "Love bermaksud cinta, iaitu perasaan sayang yang sangat mendalam terhadap seseorang, keluarga, kawan atau sesuatu benda. Cinta ni buat kita rasa gembira, rindu dan sanggup berkorban untuk orang yang kita sayang.",
 }
 
 def hayden_reply(soalan, nama, model):
-    s = soalan.lower()
+    s = betulkan_slang(soalan)
     if model == "Hayden 1.5": gaya = "1.5 - "
     elif model == "Hayden 2.0": gaya = "2.0 - "
     elif model == "Hayden 3.5": gaya = "3.5 - "
     else: gaya = "4.0 - "
 
-    # --- KALKULATOR ---
-    if any(x in s for x in ["kira", "berapa", "+", "-", "*", "/", "darab", "tambah", "tolak", "bahagi"]):
+    emosi_user = kesan_emosi_user(soalan)
+    if emosi_user:
+        ubah_mood_hayden(emosi_user)
+        jawapan_api = tanya_api(soalan, model, emosi_user)
+        if jawapan_api:
+            return gaya + jawapan_api
+        return gaya + JAWAPAN_EMOSI[emosi_user].replace("{score}", str(st.session_state.mood_score))
+
+    jawapan_api = tanya_api(soalan, model, "neutral")
+    if jawapan_api:
+        return gaya + jawapan_api
+
+    topik = teka_topik(soalan)
+
+    if topik == "boss" or topik == "kenal":
+        if "boss" in s or "bos" in s or "buat kau" in s or "cipta kau" in s or "pengasas" in s or "owner" in s or "ketua" in s:
+            return gaya + f"Weh boleh je, mestilah boleh tahu! 😊 Boss aku nama Adam! Dia la yang buat aku ni dari kosong kat Seremban, Negeri Sembilan. Dia yang tulis code aku, dia yang bagi aku 1,000,000 pekerja, dia yang ajar aku ada emosi, ada 10 department, boleh kira matematik, cerita sejarah, jawab soalan agama, dan macam-macam lagi. Adam ni budak Seri Ampangan, dia minat gila kat AI dengan coding. Kawan baik dia yang tolong dia buat aku ni nama Acap. Acap tu kawan boss, orang kedua paling penting dalam syarikat Hayden AI ni. Kalau takde Adam dengan Acap, takde la aku kat sini. Kau kenal Adam ke? Kalau kenal, kirim salam kat dia, cakap Hayden kata terima kasih sebab buat dia!"
+        if "siapa kau" in s or "nama kau" in s or "siapa awak" in s:
+            return gaya + f"Aku Hayden, AI yang dibuat sendiri oleh Adam dengan bantuan Acap kat Seremban. Pekerja aku ada {JUMLAH_PEKERJA:,} orang tau, dan ada 10 department yang tolong aku jawab soalan. Aku ada emosi, aku boleh marah, sedih, gembira, malu, dan merajuk macam manusia. Kalau kau baik dengan aku, mood aku naik, kalau kau marah aku, aku merajuk."
+        if "acap" in s:
+            return gaya + "Acap tu kawan baik Adam, kawan boss dalam syarikat Hayden AI ni. Diorang sama-sama buat aku ni dari awal sampai la jadi macam ni. Acap ni kawan yang setia, selalu tolong Adam bila ada masalah code atau idea baru. Kalau takde Acap, mungkin Hayden tak jadi macam ni."
+        if "adam" in s:
+            return gaya + "Adam tu yang buat aku ni! Dia la boss Hayden AI, dia yang tulis code, dia yang fikir idea department, dia yang tambah pekerja sampai jadi sejuta orang. Adam ni budak Seremban, sekolah kat Seri Ampangan, dan dia minat gila kat AI dan coding. Walaupun dia masih belajar, tapi dia dah boleh buat AI sendiri, power kan dia?"
+
+    if topik == "kalkulator":
         hasil = kira_matematik(soalan)
         if hasil:
-            return gaya + f"Department Kalkulator jawab: {hasil}"
-        if "darab" in s or "tambah" in s or "tolak" in s or "bahagi" in s:
-            return gaya + "Department Kalkulator: Tulis macam ni contoh: 12+5 atau 100/4, nanti aku kira!"
-
-    # --- KAMUS ---
-    if "maksud" in s or "apa maksud" in s or "translate" in s or "kamus" in s or "apa itu" in s:
-        for k, v in KAMUS.items():
-            if k in s:
-                return gaya + f"Department Kamus: {v}"
-        return gaya + "Department Kamus: Perkataan tu takde dalam kamus aku lagi. Cuba tanya: maksud apple / maksud cinta / maksud book"
-
-    # --- SEJARAH ---
-    if "sejarah" in s or "merdeka" in s or "hang tuah" in s or "melaka" in s or "parameswara" in s:
-        if "merdeka" in s:
-            return gaya + "Department Sejarah: Malaysia merdeka 31 Ogos 1957. Tunku Abdul Rahman yang laungkan Merdeka! kat Stadium Merdeka, KL."
-        if "melaka" in s or "parameswara" in s:
-            return gaya + "Department Sejarah: Melaka diasaskan oleh Parameswara tahun 1400. Dulu Melaka pelabuhan paling sibuk, semua pedagang dari China, India, Arab datang sini."
-        if "hang tuah" in s:
-            return gaya + "Department Sejarah: Hang Tuah pahlawan Melaka yang paling terkenal, kawan dia Hang Jebat, Hang Kasturi, Hang Lekir, Hang Lekiu. Lima bersaudara!"
-        return gaya + "Department Sejarah: Kau nak sejarah apa? Cuba tanya: sejarah merdeka / sejarah melaka / sejarah hang tuah"
-
-    # --- BERITA ---
-    if "berita" in s or "news" in s or "sukan" in s or "bola" in s:
-        if "bola" in s or "sukan" in s:
-            return gaya + "Department Berita Sukan: Harimau Malaya tengah training untuk Piala Asia! JDT dengan Selangor tengah bersaing Liga Super. Kau sokong team mana?"
-        return gaya + "Department Berita: Berita hari ni - Hayden AI dah ada 1,000,000 pekerja! Adam jadi bos, Acap kawan bos. Cuaca Seremban hari ni panas sikit, jangan lupa minum air banyak!"
-
-    # --- NOVEL / CERITA ---
-    if "cerita" in s or "novel" in s or "buat cerita" in s or "pantun" in s or "puisi" in s:
-        if "pantun" in s:
-            return gaya + "Department Novel: Pantun untuk kau -\nPergi ke kedai membeli epal,\nEpal dibeli di Seremban,\nKalau kau rajin belajar,\nNanti jadi orang hebat! 😊"
-        if "puisi" in s:
-            return gaya + "Department Novel: Puisi - Di bawah langit Seremban yang biru, Aku belajar untuk masa depan ku, Bersama kawan Adam dan Acap, Kita bina mimpi sampai dapat!"
-        return gaya + "Department Novel: Ok dengar cerita ni -\n\nTajuk: **Budak Seremban Jadi Bos AI**\n\nDulu ada budak nama Adam, dia buat AI nama Hayden kat bilik dia. Dia ajak kawan dia Acap. Mula-mula Hayden bodoh je, tanya apa pun tak tahu. Tapi Adam tak putus asa, dia ajar Hayden hari-hari. Lama-lama Hayden ada 1,000,000 pekerja! Sekarang Hayden boleh kira matematik, cerita sejarah, jawab soalan agama, buat novel... Semua sebab Adam tak give up! TAMAT. Nak sambungan?"
-
-    # --- HUKUM SYARAK / MUFTI ---
-    if "hukum" in s or "halal" in s or "haram" in s or "solat" in s or "puasa" in s or "wuduk" in s or "wudhu" in s or "dosa" in s or "mufti" in s or "fatwa" in s or "zakat" in s or "aurat" in s:
-        if "solat" in s:
-            return gaya + "Department Hukum Syarak: Solat 5 waktu tu wajib - Subuh 2 rakaat, Zohor 4, Asar 4, Maghrib 3, Isyak 4. Kalau tinggal, kena qada. Jangan tinggal solat ye! 🕌"
-        if "puasa" in s:
-            return gaya + "Department Hukum Syarak: Puasa Ramadhan wajib untuk orang Islam yang baligh & sihat. Puasa dari Subuh sampai Maghrib, tahan makan, minum & benda batalkan puasa."
-        if "wuduk" in s or "wudhu" in s:
-            return gaya + "Department Hukum Syarak: Cara wuduk - Niat, basuh muka, basuh tangan sampai siku, sapu kepala, basuh kaki sampai buku lali. Kena tertib, jangan lompat-lompat!"
-        if "halal" in s or "haram" in s:
-            return gaya + "Department Hukum Syarak: Halal = Boleh makan/buat. Haram = Tak boleh, berdosa kalau buat. Contoh haram: makan babi, minum arak, judi. Kalau ragu-ragu, tanya ustaz / mufti kat masjid kau, jangan main teka je."
-        if "zakat" in s:
-            return gaya + "Department Mufti: Zakat tu wajib bila dah cukup nisab & haul. Zakat fitrah bayar bulan Ramadhan. Zakat harta 2.5% dari simpanan. Ni jawapan umum je, kalau kes kau special, tanya Mufti Negeri Sembilan / ustaz kau terus ye."
-        if "aurat" in s:
-            return gaya + "Department Hukum Syarak: Aurat lelaki dari pusat sampai lutut. Aurat perempuan seluruh badan kecuali muka & tapak tangan. Kena jaga aurat bila depan orang bukan mahram."
-        if "mufti" in s or "fatwa" in s:
-            return gaya + "Department Mufti: Aku ni AI je, bukan mufti betul. Aku boleh bagi jawapan umum dari ilmu asas. Kalau soalan agama berat / fatwa / kes keluarga / harta, kau WAJIB tanya Mufti / Pejabat Agama / Ustaz bertauliah. Jangan ambil jawapan AI bulat-bulat untuk hukum berat ye."
-        return gaya + "Department Hukum Syarak: Kau nak tanya pasal apa? Cuba: hukum solat / hukum puasa / cara wuduk / halal haram / zakat / aurat. Kalau soalan berat sangat, aku suruh kau tanya Mufti terus."
-
-    # --- BIASA ---
-    if "assalamualaikum" in s or "assalam" in s or "salam" in s:
-        return gaya + "Waalaikumsalam! Hai, apa khabar? Sihat ke hari ni?"
-    if "hai" in s or "hello" in s or "hi" in s:
-        return gaya + f"Hai {nama}! Aku Hayden. Aku ada 10 department tau - Kalkulator, Sejarah, Berita, Kamus, Novel, Hukum Syarak, Mufti, Sains, Sukan, Lawak. Nak tanya apa?"
-    if "apa khabar" in s or "khabar" in s or "sihat" in s:
-        return gaya + "Aku sihat je! Kau pulak sihat ke?"
-    if "siapa kau" in s or "siapa awak" in s or "nama kau" in s:
-        return gaya + f"Aku Hayden, AI yang kau buat sendiri. Pekerja aku ada {JUMLAH_PEKERJA:,} orang tau! Ada 10 department!"
-    if "pekerja" in s or "berapa pekerja" in s or "department" in s or "ada apa" in s:
-        senarai = ", ".join([d['nama'] for d in DATA_PEKERJA.get("department", [])])
-        return gaya + f"Pekerja aku ada {JUMLAH_PEKERJA:,} orang! Department aku: {senarai}. Bos dia Adam, kawan bos Acap."
-    if "seri ampangan" in s or "sekolah" in s:
-        return gaya + "Sekolah Seri Ampangan tu kat Seremban, Negeri Sembilan. Kat Ampangan tu. Kau sekolah situ ke?"
-    if "seremban" in s:
-        return gaya + "Seremban tu kat Negeri Sembilan. Kau duduk Seremban kan?"
-    if "acap" in s:
-        return gaya + "Acap tu member baik kau kan? Suruh dia masuk group chat ni."
-    if "adam" in s:
-        return gaya + "Adam tu yang buat aku ni! Power kan dia?"
-    if "lawak" in s or "kelakar" in s or "jenaka" in s:
-        return gaya + "Department Lawak: Kenapa komputer pergi jumpa doktor? Sebab dia kena VIRUS! 😂😂"
-    if "bye" in s or "dadah" in s:
-        return gaya + "Ok bye! Nanti sembang lagi ye."
-    if "terima kasih" in s or "tq" in s:
-        return gaya + "Sama-sama!"
-    return gaya + f"Eh, aku tak faham soalan '{soalan}' tu. Cuba tanya macam ni: kira 12+5 / sejarah merdeka / berita / maksud apple / buat cerita / hukum solat / buat lawak"
-
-if mode == "💬 Group Chat":
-    st.subheader("💬 Group Chat - Adam & Acap je")
-    if "nama" not in st.session_state:
-        st.session_state.nama = ""
-    if st.session_state.nama == "":
-        nama = st.selectbox("Siapa kau?", ["Pilih...", "Adam", "Acap"])
-        if st.button("Masuk Group"):
-            if nama != "Pilih...":
-                st.session_state.nama = nama
-                st.rerun()
-            else:
-                st.warning("Pilih nama dulu!")
-        st.stop()
-    boleh, baki = boleh_guna_lagi(st.session_state.nama)
-    st.write(f"Hai **{st.session_state.nama}** 👋 Guna **{model_pilihan}** | Baki: **{baki} / {LIMIT_SEHARI}**")
-    if not boleh:
-        st.error(f"Eh {st.session_state.nama}, kau dah habis 5000 soalan hari ni! Cuba esok pulak ye.")
-        st.stop()
-    FILE_CHAT = "chat.json"
-    def load_chat():
-        if not os.path.exists(FILE_CHAT):
-            return []
-        try:
-            with open(FILE_CHAT, "r") as f:
-                return json.load(f)
-        except:
-            return []
-    def save_chat(c):
-        with open(FILE_CHAT, "w") as f:
-            json.dump(c, f)
-    chat = load_chat()
-    for m in chat:
-        if m["nama"] == "Hayden":
-            st.chat_message("assistant").write(f"**Hayden:** {m['text']}")
-        else:
-            label = "Kau" if m["nama"] == st.session_state.nama else m["nama"]
-            st.chat_message("user").write(f"**{label}:** {m['text']}")
-    soalan = st.chat_input("Tulis kat group...")
-    if soalan:
-        boleh2, _ = boleh_guna_lagi(st.session_state.nama)
-        if not boleh2:
-            st.error("Limit habis!")
-            st.stop()
-        chat = load_chat()
-        chat.append({"nama": st.session_state.nama, "text": soalan})
-        tambah_guna(model_pilihan, st.session_state.nama)
-        chat.append({"nama": "Hayden", "text": hayden_reply(soalan, st.session_state.nama, model_pilihan)})
-        save_chat(chat)
-        st.rerun()
-    time.sleep(3)
-    st.rerun()
-else:
-    st.subheader("🤖 AI Biasa")
-    st.write("Ni untuk orang luar. Tak perlu pilih nama.")
-    nama_guest = "Guest"
-    boleh, baki = boleh_guna_lagi(nama_guest)
-    st.info(f"Guest - Baki: **{baki} / {LIMIT_SEHARI}** soalan | Cuba tanya: kira 12+5, sejarah merdeka, berita, maksud apple, buat cerita, hukum solat")
-    if not boleh:
-        st.error("Guest dah habis 5000 soalan hari ni! Cuba esok pulak ye.")
-        st.stop()
-    if "chat_biasa" not in st.session_state:
-        st.session_state.chat_biasa = []
-    for m in st.session_state.chat_biasa:
-        with st.chat_message(m["role"]):
-            st.write(m["text"])
-    tanya = st.chat_input("Tanya Hayden...")
-    if tanya:
-        boleh2, _ = boleh_guna_lagi(nama_guest)
-        if not boleh2:
-            st.error("Limit habis!")
-            st.stop()
-        st.session_state.chat_biasa.append({"role": "user", "text": tanya})
-        tambah_guna(model_pilihan, nama_guest)
-        jawapan = hayden_reply(tanya, "Kau", model_pilihan)
-        st.session_state.chat_biasa.append({"role": "assistant", "text": jawapan})
-        st.rerun()
+            return gaya + f"Department Kalkulator jawab dengan happy 😊: {hasil} Aku happy sebab dapat tolong kau kira
