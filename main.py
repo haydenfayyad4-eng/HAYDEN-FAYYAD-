@@ -2,15 +2,7 @@ import streamlit as st, json, os, time, re, urllib.request, random
 from datetime import date
 st.set_page_config(page_title="Hayden AI")
 st.title("Hayden AI")
-def load_pekerja():
-    try:
-        import pekerja as m
-        if hasattr(m, "DATA_PEKERJA"): return m.DATA_PEKERJA
-        if hasattr(m, "PEKERJA"): return m.PEKERJA
-        if hasattr(m, "data"): return m.data
-    except: pass
-    return {"jumlah_pekerja": 1000000, "department": []}
-DATA = load_pekerja()
+# PEKERJA PILIH MODEL SENDIRI - PENGGUNA TAK PAYAH PILIH
 if "mood_hayden" not in st.session_state: st.session_state.mood_hayden = "gembira"
 if "mood_score" not in st.session_state: st.session_state.mood_score = 80
 if "group_ok" not in st.session_state: st.session_state.group_ok = False
@@ -20,6 +12,8 @@ if "chat_biasa" not in st.session_state: st.session_state.chat_biasa = []
 if "api_status" not in st.session_state: st.session_state.api_status = "Belum check"
 if "api_model" not in st.session_state: st.session_state.api_model = ""
 if "api_error" not in st.session_state: st.session_state.api_error = ""
+# MODEL HAYDEN - PEKERJA YANG TENTUKAN, BUKAN PENGGUNA
+model = "Hayden Auto"
 st.caption("Hayden rasa: " + st.session_state.mood_hayden)
 GEMINI_KEY = ""
 ADA_API = False
@@ -70,6 +64,20 @@ def load_model_ok():
     return ""
 def save_model_ok(m):
     with open("model_ok.json", "w") as f: json.dump({"model": m}, f)
+# --- PEKERJA TANYA GOOGLE SENARAI MODEL YANG BETUL - TAK TEKA LAGI ---
+def pekerja_tanya_google_senarai():
+    try:
+        url = "https://generativelanguage.googleapis.com/v1beta/models?key=" + GEMINI_KEY
+        with urllib.request.urlopen(url, timeout=15) as res:
+            data = json.loads(res.read().decode("utf-8"))
+            senarai = []
+            for m in data.get("models", []):
+                nama = m.get("name", "").replace("models/", "")
+                if "generateContent" in str(m.get("supportedGenerationMethods", [])):
+                    senarai.append(nama)
+            return senarai
+    except Exception as e:
+        return []
 def test_satu_model(gm, q_test="hai"):
     try:
         url = "https://generativelanguage.googleapis.com/v1beta/models/" + gm + ":generateContent?key=" + GEMINI_KEY
@@ -82,12 +90,17 @@ def test_satu_model(gm, q_test="hai"):
             return False, "", "Jawapan kosong"
     except Exception as e:
         return False, "", str(e)[:150]
-def pekerja_check_api():
+def pekerja_check_api_auto():
     if not ADA_API:
-        st.session_state.api_status = "TAK BERSAMBUNG"; st.session_state.api_error = "Tak ada API Key dalam Secrets"; st.session_state.api_model = ""; return False
-    senarai = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.0-flash-lite", "gemini-1.5-flash", "gemini-1.5-pro", "gemini-1.5-flash-8b"]
+        st.session_state.api_status = "TAK BERSAMBUNG"; st.session_state.api_error = "Tak ada API Key"; return False
     dah = load_model_ok()
-    if dah: senarai = [dah] + [x for x in senarai if x != dah]
+    if dah:
+        ok, _, _ = test_satu_model(dah)
+        if ok:
+            st.session_state.api_status = "BERSAMBUNG"; st.session_state.api_model = dah; st.session_state.api_error = ""; return True
+    senarai = pekerja_tanya_google_senarai()
+    if not senarai:
+        senarai = ["gemini-2.0-flash", "gemini-1.5-flash", "gemini-1.5-pro"]
     last_err = ""
     for gm in senarai:
         ok, _, err = test_satu_model(gm)
@@ -95,44 +108,31 @@ def pekerja_check_api():
             save_model_ok(gm); st.session_state.api_status = "BERSAMBUNG"; st.session_state.api_model = gm; st.session_state.api_error = ""; return True
         last_err = err
     st.session_state.api_status = "TAK BERSAMBUNG"; st.session_state.api_model = ""; st.session_state.api_error = last_err; return False
-MODELS = ["Hayden 1.5", "Hayden 2.0", "Hayden 2.5", "Hayden 3.0", "Hayden 3.1", "Hayden 3.5", "Hayden 4.0"]
-model = st.sidebar.selectbox("Model:", MODELS)
-st.sidebar.write("---")
+# PEKERJA AUTO CHECK BILA APP BUKA - TAK PAYAH TEKAN BUTANG
+if ADA_API and st.session_state.api_status == "Belum check":
+    pekerja_check_api_auto()
+# --- SIDEBAR - TUNJUK JE, TAK PAYAH PILIH ---
 st.sidebar.write("🔑 API KEY CHECK")
 if not ADA_API:
     st.sidebar.error("🔴 API KEY: TAK ADA")
-    st.sidebar.write("Masukkan API Key dalam Secrets dulu")
 else:
     if st.session_state.api_status == "BERSAMBUNG":
         st.sidebar.success("🟢 API KEY: BERSAMBUNG")
-        st.sidebar.write("Model: " + st.session_state.api_model)
+        st.sidebar.write("Pekerja jumpa: " + st.session_state.api_model)
     elif st.session_state.api_status == "TAK BERSAMBUNG":
         st.sidebar.error("🔴 API KEY: TAK BERSAMBUNG")
         st.sidebar.write("Sebab: " + st.session_state.api_error)
     else:
-        dah = load_model_ok()
-        if dah:
-            st.sidebar.success("🟢 API KEY: BERSAMBUNG (Last Check)")
-            st.sidebar.write("Model: " + dah)
-        else:
-            st.sidebar.warning("🟡 API KEY: BELUM CHECK")
-            st.sidebar.write("Tekan butang bawah untuk check")
-    if st.sidebar.button("🔍 Check API Key Sekarang"):
-        with st.spinner("Pekerja tengah test API Key kau..."):
-            pekerja_check_api()
-        st.rerun()
-    if st.session_state.api_model: st.sidebar.write("Pekerja jumpa: " + st.session_state.api_model)
-st.sidebar.info("Kau guna " + model)
+        st.sidebar.warning("🟡 Pekerja tengah check...")
+st.sidebar.write("Hayden Auto - Pekerja yang pilih model")
 st.sidebar.write("Mood: " + st.session_state.mood_hayden)
 st.sidebar.progress(st.session_state.mood_score / 100)
-if st.sidebar.button("Pujuk Hayden"): st.session_state.mood_hayden = "gembira"; st.session_state.mood_score = 95; st.rerun()
 st.sidebar.write("---")
 st.sidebar.write("GROUP STATUS")
 st.sidebar.write("Adam: " + status_orang("Adam"))
 st.sidebar.write("Acap: " + status_orang("Acap"))
 st.sidebar.write("Hayden: 🟢 Online")
-otak = load_belajar()
-st.sidebar.write("Hayden dah belajar: " + str(len(otak)) + " soalan")
+st.sidebar.write("Hayden dah belajar: " + str(len(load_belajar())) + " soalan")
 mode = "AI Biasa"
 if not st.session_state.group_ok:
     if st.sidebar.button("Group Chat"):
@@ -158,12 +158,10 @@ def save_usage(d):
     with open("usage.json", "w") as f: json.dump(d, f)
 def boleh_guna(nama):
     d = load_usage(); g = d["users"].get(nama, {}).get("total", 0); return g < LIMIT, LIMIT - g
-def tambah_guna(model, nama):
+def tambah_guna(nama):
     d = load_usage(); d["total"] = d.get("total", 0) + 1
     if nama not in d["users"]: d["users"][nama] = {"total": 0}
     d["users"][nama]["total"] += 1; save_usage(d)
-usage = load_usage()
-st.sidebar.write("Total: " + str(usage["total"]))
 def betulkan(s0):
     s = s0.lower(); s = s.replace("we ", "weh "); s = s.replace("blh", "boleh"); s = s.replace("bleh", "boleh"); s = s.replace("nk", "nak"); s = s.replace("takde", "tak ada"); s = s.replace("ko", "kau"); s = s.replace("aq", "aku"); s = s.replace("ape", "apa"); return s
 def kesan_emosi(q):
@@ -178,16 +176,20 @@ def ubah_mood(e):
     if e == "sedih_user": st.session_state.mood_hayden = "sedih"
     if e == "sayang_user": st.session_state.mood_hayden = "sayang"; st.session_state.mood_score = 100
     if e == "maaf_user": st.session_state.mood_hayden = "gembira"; st.session_state.mood_score = 100
-def tanya_api(q, pilihan):
+def tanya_api(q):
     if not ADA_API: return None, ""
     dah = load_model_ok()
-    senarai = []
-    if dah: senarai.append(dah)
-    for gm in ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.0-flash-lite", "gemini-1.5-flash", "gemini-1.5-pro", "gemini-1.5-flash-8b"]:
-        if gm not in senarai: senarai.append(gm)
+    if dah:
+        try:
+            p1 = "Kau Hayden, AI Malaysia. Mood kau: " + st.session_state.mood_hayden + ". "; p2 = "Bos kau Adam, kawan bos Acap. "; p3 = "Jawab Melayu rojak mesra, 80 perkataan. Soalan: " + q; prompt = p1 + p2 + p3; url = "https://generativelanguage.googleapis.com/v1beta/models/" + dah + ":generateContent?key=" + GEMINI_KEY; body = {"contents": [{"parts": [{"text": prompt}]}]}; req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), headers={"Content-Type": "application/json"}, method="POST")
+            with urllib.request.urlopen(req, timeout=25) as res: data = json.loads(res.read().decode("utf-8")); txt = data["candidates"][0]["content"]["parts"][0]["text"]
+            if txt and len(txt) > 5: return txt, dah
+        except: pass
+    senarai = pekerja_tanya_google_senarai()
+    if not senarai: senarai = ["gemini-2.0-flash", "gemini-1.5-flash"]
     for gm in senarai:
         try:
-            p1 = "Kau Hayden, AI Malaysia. Mood kau: " + st.session_state.mood_hayden + ". "; p2 = "Bos kau Adam, kawan bos Acap. "; p3 = "Model kau: " + pilihan + ". Jawab Melayu rojak mesra, 80 perkataan. Soalan: " + q; prompt = p1 + p2 + p3; url = "https://generativelanguage.googleapis.com/v1beta/models/" + gm + ":generateContent?key=" + GEMINI_KEY; body = {"contents": [{"parts": [{"text": prompt}]}]}; req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), headers={"Content-Type": "application/json"}, method="POST")
+            p1 = "Kau Hayden, AI Malaysia. Mood kau: " + st.session_state.mood_hayden + ". "; p2 = "Bos kau Adam, kawan bos Acap. "; p3 = "Jawab Melayu rojak mesra, 80 perkataan. Soalan: " + q; prompt = p1 + p2 + p3; url = "https://generativelanguage.googleapis.com/v1beta/models/" + gm + ":generateContent?key=" + GEMINI_KEY; body = {"contents": [{"parts": [{"text": prompt}]}]}; req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), headers={"Content-Type": "application/json"}, method="POST")
             with urllib.request.urlopen(req, timeout=25) as res: data = json.loads(res.read().decode("utf-8")); txt = data["candidates"][0]["content"]["parts"][0]["text"]
             if txt and len(txt) > 5:
                 save_model_ok(gm); st.session_state.api_status = "BERSAMBUNG"; st.session_state.api_model = gm; return txt, gm
@@ -206,8 +208,8 @@ def kira(q):
     else: return None
     if h == int(h): h = int(h)
     return str(a) + " " + op + " " + str(b) + " = " + str(h)
-def hayden_reply(q, nama, pilihan):
-    s = betulkan(q); gaya = pilihan + " - "
+def hayden_reply(q, nama):
+    s = betulkan(q); gaya = "Hayden Auto - "
     emosi = kesan_emosi(q)
     if emosi: ubah_mood(emosi)
     ada_nombor = re.search(r'\d', q) is not None
@@ -218,7 +220,7 @@ def hayden_reply(q, nama, pilihan):
     if ingat:
         return gaya + ingat["jawapan"] + " [Hayden dah belajar ni dari Pekerja #" + str(ingat["pekerja"]) + "]"
     pekerja_id = random.randint(1, 1000000)
-    j, gm_ok = tanya_api(q, pilihan)
+    j, gm_ok = tanya_api(q)
     if j:
         pekerja_belajar(q, j, pekerja_id)
         return gaya + j + " [Pekerja #" + str(pekerja_id) + " guna " + gm_ok + " ambik dari Gemini & dah simpan]"
@@ -251,17 +253,16 @@ if mode == "Group Chat":
         else: st.chat_message("user").write(m["nama"] + ": " + m["text"])
     soalan = st.chat_input("Tulis kat group...")
     if soalan:
-        chat = load_chat(); chat.append({"nama": st.session_state.nama, "text": soalan}); tambah_guna(model, st.session_state.nama); chat.append({"nama": "Hayden", "text": hayden_reply(soalan, st.session_state.nama, model)}); save_chat(chat); st.rerun()
+        chat = load_chat(); chat.append({"nama": st.session_state.nama, "text": soalan}); tambah_guna(st.session_state.nama); chat.append({"nama": "Hayden", "text": hayden_reply(soalan, st.session_state.nama)}); save_chat(chat); st.rerun()
     time.sleep(3); st.rerun()
 else:
-    # YANG KAU BULAT TU DAH BUANG - TINGGAL CHAT JE
     boleh, baki = boleh_guna("Guest")
     if not boleh: st.error("Guest dah habis!"); st.stop()
     for m in st.session_state.chat_biasa:
         with st.chat_message(m["role"]): st.write(m["text"])
     tanya = st.chat_input("Tanya Hayden... taip je")
     if tanya:
-        st.session_state.chat_biasa.append({"role": "user", "text": tanya}); tambah_guna(model, "Guest")
-        with st.spinner("Pekerja tengah cari model mana boleh sambung dengan API Key kau..."):
-            jaw = hayden_reply(tanya, "Kau", model)
+        st.session_state.chat_biasa.append({"role": "user", "text": tanya}); tambah_guna("Guest")
+        with st.spinner("Pekerja tengah cari model & tanya Gemini..."):
+            jaw = hayden_reply(tanya, "Kau")
         st.session_state.chat_biasa.append({"role": "assistant", "text": jaw}); st.rerun()
