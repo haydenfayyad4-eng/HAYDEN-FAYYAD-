@@ -26,6 +26,17 @@ try:
     if len(GEMINI_KEY) > 20: ADA_API = True
     if "GROUP_KOD" in st.secrets: GROUP_KOD = str(st.secrets["GROUP_KOD"]).strip()
 except: pass
+def load_presence():
+    if not os.path.exists("presence.json"): return {}
+    try:
+        with open("presence.json", "r") as f: return json.load(f)
+    except: return {}
+def save_presence(p):
+    with open("presence.json", "w") as f: json.dump(p, f)
+def status_orang(nama):
+    p = load_presence(); last = p.get(nama, 0); now = time.time()
+    if now - last < 15: return "🟢 Online"
+    else: return "⚫ Offline"
 MODELS = ["Hayden 1.5", "Hayden 2.0", "Hayden 2.5", "Hayden 3.0", "Hayden 3.1", "Hayden 3.5", "Hayden 4.0"]
 model = st.sidebar.selectbox("Model:", MODELS)
 if ADA_API: st.sidebar.success("Gemini Connected!")
@@ -45,6 +56,11 @@ if not st.session_state.group_ok:
 else:
     if st.sidebar.button("Tutup Group Chat"): st.session_state.group_ok = False; st.session_state.nak_group = False; st.rerun()
     mode = st.sidebar.radio("Masuk mana?", ["Group Chat", "AI Biasa"])
+st.sidebar.write("---")
+st.sidebar.write("GROUP STATUS")
+st.sidebar.write("Adam: " + status_orang("Adam"))
+st.sidebar.write("Acap: " + status_orang("Acap"))
+st.sidebar.write("Hayden: 🟢 Online")
 LIMIT = 5000
 HARI = str(date.today())
 def load_usage():
@@ -165,12 +181,16 @@ if mode == "Group Chat":
     if st.session_state.nama == "":
         nama = st.selectbox("Siapa kau?", ["Pilih...", "Adam", "Acap"])
         if st.button("Masuk Group"):
-            if nama != "Pilih...": st.session_state.nama = nama; st.rerun()
+            if nama != "Pilih...": st.session_state.nama = nama; p = load_presence(); p[nama] = time.time(); save_presence(p); st.rerun()
             else: st.warning("Pilih nama dulu!")
         st.stop()
     boleh, baki = boleh_guna(st.session_state.nama)
     st.write("Hai " + st.session_state.nama + " | Baki: " + str(baki))
     if not boleh: st.error("Kau dah habis 5000 soalan!"); st.stop()
+    p = load_presence(); p[st.session_state.nama] = time.time(); save_presence(p)
+    st.write("Adam: " + status_orang("Adam") + " | Acap: " + status_orang("Acap"))
+    if st.button("Keluar Group (Offline)"):
+        p = load_presence(); p[st.session_state.nama] = 0; save_presence(p); st.session_state.nama = ""; st.session_state.group_ok = False; st.rerun()
     def load_chat():
         if not os.path.exists("chat.json"): return []
         try:
