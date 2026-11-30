@@ -9,10 +9,19 @@ import random
 import hashlib
 import base64
 from datetime import date
+try:
+    from extra_streamlit_components import CookieManager
+    ADA_COOKIE = True
+except:
+    ADA_COOKIE = False
 st.set_page_config(page_title="Hayden AI")
 st.title("Hayden AI")
 FAIL_USERS = "name_and_age_user.json"
 FAIL_LOCK = "lock_group.json"
+if ADA_COOKIE:
+    cookie_mgr = CookieManager()
+else:
+    cookie_mgr = None
 def dapat_kunci():
     try:
         k = st.secrets.get("HAYDEN_SECRET")
@@ -150,6 +159,8 @@ if "senarai_topik_group" not in st.session_state:
     st.session_state.senarai_topik_group = []
 if "gambar_backup" not in st.session_state:
     st.session_state.gambar_backup = {}
+if "cookie_dibaca" not in st.session_state:
+    st.session_state.cookie_dibaca = False
 def nama_pelik_ke(nama):
     n = nama.strip().lower()
     if len(n) < 2 or len(n) > 20:
@@ -165,9 +176,24 @@ def nama_pelik_ke(nama):
     if len(set(n.replace(" ", ""))) <= 1:
         return "Nama tu pelik"
     return ""
+# COOKIE - BACA SEKALI JE
+if ADA_COOKIE and not st.session_state.profile_done and not st.session_state.cookie_dibaca:
+    try:
+        c_nama = cookie_mgr.get("hayden_nama")
+        c_umur = cookie_mgr.get("hayden_umur")
+        if c_nama and c_umur:
+            st.session_state.nama_pengguna = str(c_nama)
+            st.session_state.umur_pengguna = int(float(str(c_umur)))
+            st.session_state.profile_done = True
+            st.session_state.cookie_dibaca = True
+            st.rerun()
+        else:
+            st.session_state.cookie_dibaca = True
+    except:
+        st.session_state.cookie_dibaca = True
 if not st.session_state.profile_done:
     st.subheader("Hai, aku Hayden")
-    st.write("Sebelum borak, kenal dulu.")
+    st.write("Sebelum borak, kenal dulu. Isi sekali je, lepas ni dia ingat terus.")
     nama_in = st.text_input("Nama kau siapa?")
     umur_in = st.number_input("Umur kau berapa?", min_value=0, max_value=100, step=1)
     if st.button("Mula Borak"):
@@ -184,6 +210,13 @@ if not st.session_state.profile_done:
             st.session_state.umur_pengguna = int(umur_in)
             save_user(nama_bersih, int(umur_in))
             st.session_state.profile_done = True
+            st.session_state.cookie_dibaca = True
+            if ADA_COOKIE:
+                try:
+                    cookie_mgr.set("hayden_nama", nama_bersih)
+                    cookie_mgr.set("hayden_umur", str(int(umur_in)))
+                except:
+                    pass
             st.rerun()
     st.stop()
 st.caption("Hayden rasa: " + st.session_state.mood_hayden + " | Kau: " + st.session_state.nama_pengguna)
@@ -384,7 +417,14 @@ if ADA_API and st.session_state.api_status == "Belum check":
 st.sidebar.write("Kau: " + st.session_state.nama_pengguna)
 st.sidebar.write("Security: ON")
 if st.sidebar.button("Tukar Nama / Umur"):
+    if ADA_COOKIE:
+        try:
+            cookie_mgr.delete("hayden_nama")
+            cookie_mgr.delete("hayden_umur")
+        except:
+            pass
     st.session_state.profile_done = False
+    st.session_state.cookie_dibaca = True
     st.rerun()
 st.sidebar.write("API CHECK")
 if not ADA_API:
