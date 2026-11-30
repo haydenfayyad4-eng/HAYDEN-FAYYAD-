@@ -27,7 +27,6 @@ if ADA_COOKIE:
 else:
     cookie_mgr = None
 
-# Kod khas admin - JANGAN TUNJUK KAT MANA-MANA UI
 ADMIN_KOD = {"adam": "A", "acap": "B"}
 
 def load_kod():
@@ -41,10 +40,10 @@ def load_kod():
 def save_kod(d):
     with open(FAIL_KOD, "w") as f:
         json.dump(d, f)
-def buat_kod_baru():
+def buat_kod_baru(hari=14):
     kod = "HAYDEN-" + "".join(random.choice(string.ascii_uppercase + string.digits) for _ in range(4))
     semua = load_kod()
-    semua[kod] = {"status": "BELUM GUNA", "used_by": "", "created": time.time(), "expiry": 0}
+    semua[kod] = {"status": "BELUM GUNA", "used_by": "", "created": time.time(), "expiry": 0, "hari": hari}
     save_kod(semua)
     return kod
 def check_user_aktif(nama):
@@ -70,12 +69,13 @@ def guna_kod(kod_input, nama):
         return False, "Kod ni DAH TERBAKAR! Dah digunakan oleh " + info.get("used_by", "") + ". Beli kod baru."
     if info.get("status") == "DAH EXPIRED":
         return False, "Kod ni dah expired."
+    hari = info.get("hari", 14)
     info["status"] = "DAH GUNA"
     info["used_by"] = nama.strip()
-    info["expiry"] = time.time() + (14 * 86400)
+    info["expiry"] = time.time() + (hari * 86400)
     semua[kod_input] = info
     save_kod(semua)
-    return True, "Ngam! Kod dah aktif untuk 14 hari."
+    return True, "Ngam! Kod dah aktif untuk " + str(hari) + " hari."
 def pecah_nama_kod(teks):
     teks = teks.strip()
     parts = teks.split()
@@ -266,7 +266,8 @@ if ADA_COOKIE and not st.session_state.profile_done and not st.session_state.coo
 
 if not st.session_state.profile_done:
     st.subheader("Hai, aku Hayden AI")
-    st.write("RM2 untuk 2 minggu. Bayar Cash / TnG kat Adam / Acap, nanti dapat Kod.")
+    st.write("Bayar Cash / TnG kat Adam / Acap, nanti dapat Kod.")
+    st.write("Pakej: Seminggu RM1 | 2 Minggu RM2 | 3 Minggu RM3")
     st.write("Cara masuk: Tulis nama + kod sekali.")
     st.write("Contoh orang biasa: Ali HAYDEN-A1B2")
     nama_kod_in = st.text_input("Nama + Kod:", placeholder="Contoh: Ali HAYDEN-A1B2")
@@ -339,7 +340,7 @@ if not st.session_state.profile_done:
 if st.session_state.nama_pengguna.lower() not in ADMIN_KOD:
     aktif2, _ = check_user_aktif(st.session_state.nama_pengguna)
     if not aktif2:
-        st.error("Tempoh 14 hari kau dah habis! Bayar RM2 lagi untuk kod baru.")
+        st.error("Tempoh kau dah habis! Bayar lagi untuk kod baru, lepas tu masuk balik Nama + Umur + Kod Baru.")
         if st.button("Keluar & Masuk Kod Baru"):
             st.session_state.profile_done = False
             if ADA_COOKIE:
@@ -572,14 +573,22 @@ if st.sidebar.button("Tukar Nama / Umur"):
 if st.session_state.nama_pengguna.lower() in ADMIN_KOD:
     st.sidebar.write("---")
     st.sidebar.subheader("BUAT KOD BAYAR")
-    if st.sidebar.button("Buat Kod Baru RM2"):
-        kod_baru = buat_kod_baru()
+    pilihan = st.sidebar.selectbox("Pilih Pakej:", ["Seminggu (7 hari) - RM1", "2 Minggu (14 hari) - RM2", "3 Minggu (21 hari) - RM3"])
+    if pilihan.startswith("Seminggu"):
+        hari_pilih = 7
+    elif pilihan.startswith("2 Minggu"):
+        hari_pilih = 14
+    else:
+        hari_pilih = 21
+    if st.sidebar.button("Buat Kod Baru"):
+        kod_baru = buat_kod_baru(hari_pilih)
         st.sidebar.success("Kod Baru: " + kod_baru)
+        st.sidebar.write("Pakej: " + str(hari_pilih) + " hari")
         st.sidebar.write("Copy kod ni, bagi kat orang yang dah bayar Cash / TnG.")
     st.sidebar.write("SENARAI KOD:")
     semua_kod = load_kod()
     for k, v in list(semua_kod.items())[-20:]:
-        st.sidebar.write(k + " | " + v.get("status", "") + " | " + v.get("used_by", "-"))
+        st.sidebar.write(k + " | " + v.get("status", "") + " | " + str(v.get("hari", 14)) + " hari | " + v.get("used_by", "-"))
 
 st.sidebar.write("API CHECK")
 if not ADA_API:
