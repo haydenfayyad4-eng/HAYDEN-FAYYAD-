@@ -450,7 +450,7 @@ else:
     else:
         st.sidebar.warning("Gemini tengah check...")
 if ADA_GROQ:
-    st.sidebar.success("Groq Backup: ADA")
+    st.sidebar.success("Groq Backup: ADA - 3 Model")
 else:
     st.sidebar.warning("Groq Backup: TAK ADA")
 st.sidebar.success("Pelukis: Nano + Flux Free")
@@ -611,27 +611,33 @@ def buat_prompt(q, mode_chat):
 def tanya_groq(q, mode_chat):
     if not ADA_GROQ:
         return None
-    try:
-        url = "https://api.groq.com/openai/v1/chat/completions"
-        msg = buat_prompt(q, mode_chat)
-        body = {}
-        body["model"] = "llama-3.3-70b-versatile"
-        body["messages"] = []
-        body["messages"].append({"role": "user", "content": msg})
-        body["temperature"] = 0.7
-        body["max_tokens"] = 500
-        data_body = json.dumps(body).encode("utf-8")
-        headers = {}
-        headers["Content-Type"] = "application/json"
-        headers["Authorization"] = "Bearer " + GROQ_KEY
-        req = urllib.request.Request(url, data=data_body, headers=headers, method="POST")
-        with urllib.request.urlopen(req, timeout=25) as res:
-            data = json.loads(res.read().decode("utf-8"))
-            txt = data["choices"][0]["message"]["content"]
-            if txt and len(txt) > 5:
-                return txt
-    except:
-        return None
+    senarai_model_groq = [
+        "gemma-4-26b-a4b-it",
+        "llama-3.1-8b-instant",
+        "llama-3.3-70b-versatile"
+    ]
+    for model_groq in senarai_model_groq:
+        try:
+            url = "https://api.groq.com/openai/v1/chat/completions"
+            msg = buat_prompt(q, mode_chat)
+            body = {}
+            body["model"] = model_groq
+            body["messages"] = []
+            body["messages"].append({"role": "user", "content": msg})
+            body["temperature"] = 0.7
+            body["max_tokens"] = 500
+            data_body = json.dumps(body).encode("utf-8")
+            headers = {}
+            headers["Content-Type"] = "application/json"
+            headers["Authorization"] = "Bearer " + GROQ_KEY
+            req = urllib.request.Request(url, data=data_body, headers=headers, method="POST")
+            with urllib.request.urlopen(req, timeout=25) as res:
+                data = json.loads(res.read().decode("utf-8"))
+                txt = data["choices"][0]["message"]["content"]
+                if txt and len(txt) > 5:
+                    return txt
+        except:
+            continue
     return None
 def tanya_api(q, mode_chat):
     if ADA_API:
