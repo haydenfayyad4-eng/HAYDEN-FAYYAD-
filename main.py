@@ -424,7 +424,6 @@ def pekerja_check_api():
 if ADA_API and st.session_state.api_status == "Belum check":
     pekerja_check_api()
 
-# --- SIDEBAR - NI YANG HILANG TADI, AKU DAH LETAK BALIK ---
 st.sidebar.title("Hayden AI 🤖")
 st.sidebar.write("Kau: " + st.session_state.nama_pengguna)
 st.sidebar.write("Umur: " + str(st.session_state.umur_pengguna))
@@ -516,7 +515,7 @@ else:
     for t in reversed(st.session_state.senarai_topik_group[-10:]):
         st.sidebar.write(" " + t[:30])
 
-LIMIT = 5000
+LIMIT = 150
 HARI = str(date.today())
 def load_usage():
     kosong = {"date": HARI, "total": 0, "users": {}}
@@ -671,8 +670,6 @@ def tanya_api(q, mode_chat):
         return j_groq, "Groq"
     st.session_state.api_status = "TAK BERSAMBUNG"
     return None, ""
-
-# --- PELUKIS BARU: NANO + FLUX FREE ---
 def buat_gambar_nano(prompt_gambar):
     if not ADA_API:
         return None
@@ -743,7 +740,6 @@ def tunjuk_gambar(prompt_gambar, key_unik):
                     st.rerun()
                 else:
                     st.error("Flux busy. Tekan Nano je.")
-
 def kira(q):
     cari = re.search(r'(\d+)\s*([\+\-\*\/x])\s*(\d+)', q)
     if not cari:
@@ -817,7 +813,6 @@ def hayden_reply(q_raw, nama, mode_chat="biasa"):
         pekerja_belajar(q, j, pekerja_id, mode_chat)
         return j
     return "Gemini dengan Groq dua-dua tak sambung. Check kat tepi tu."
-
 if mode == "Group Chat":
     st.subheader("Group Chat - Adam dan Acap je")
     if st.session_state.nama == "":
@@ -833,9 +828,9 @@ if mode == "Group Chat":
                 st.warning("Pilih nama dulu!")
         st.stop()
     boleh, baki = boleh_guna(st.session_state.nama)
-    st.write("Hai " + st.session_state.nama + " | Baki: " + str(baki))
+    st.write("Hai " + st.session_state.nama + " | Baki: " + str(baki) + " / 150")
     if not boleh:
-        st.error("Kau dah habis 5000 soalan!")
+        st.error("Kau dah habis 150 soalan hari ni! Esok boleh balik.")
         st.stop()
     p = load_presence()
     p[st.session_state.nama] = time.time()
@@ -881,12 +876,13 @@ if mode == "Group Chat":
     time.sleep(3)
     st.rerun()
 else:
-    boleh, baki = boleh_guna("Guest")
+    boleh, baki = boleh_guna(st.session_state.nama_pengguna)
     if not boleh:
-        st.error("Guest dah habis!")
+        st.error("Kau dah habis 150 soalan hari ni! Esok boleh balik.")
         st.stop()
     if st.session_state.topik_biasa:
         st.write("Topik: " + st.session_state.topik_biasa)
+    st.write("Baki soalan kau hari ni: " + str(baki) + " / 150")
     for idx, m in enumerate(st.session_state.chat_biasa):
         with st.chat_message(m["role"]):
             if m["text"].startswith("[GAMBAR]"):
@@ -897,7 +893,7 @@ else:
     tanya = st.chat_input("Tanya Hayden AI... taip je")
     if tanya:
         st.session_state.chat_biasa.append({"role": "user", "text": cuci_input(tanya)})
-        tambah_guna("Guest")
+        tambah_guna(st.session_state.nama_pengguna)
         with st.spinner("Hayden tengah fikir..."):
             jaw = hayden_reply(tanya, st.session_state.nama_pengguna, "biasa")
         st.session_state.chat_biasa.append({"role": "assistant", "text": jaw})
