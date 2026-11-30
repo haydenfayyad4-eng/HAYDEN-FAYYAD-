@@ -9,7 +9,7 @@ import random
 import hashlib
 import base64
 import string
-from datetime import date
+from datetime import date, datetime, timedelta
 try:
     from extra_streamlit_components import CookieManager
     ADA_COOKIE = True
@@ -185,6 +185,16 @@ def check_spam(nama):
     st.session_state[key].append(now)
     return len(st.session_state[key]) > 20
 
+def simpan_cookie(nama, umur, hari=365):
+    if not ADA_COOKIE:
+        return
+    try:
+        exp = datetime.now() + timedelta(days=hari)
+        cookie_mgr.set("hayden_nama", nama, expires_at=exp, key="set_nama")
+        cookie_mgr.set("hayden_umur", str(int(umur)), expires_at=exp, key="set_umur")
+    except:
+        pass
+
 st.markdown("""<style>[data-testid="stDecoration"]{visibility:hidden !important;}[data-testid="stStatusWidget"]{visibility:hidden !important;}</style>""", unsafe_allow_html=True)
 if "profile_done" not in st.session_state:
     st.session_state.profile_done = False
@@ -245,8 +255,10 @@ def nama_pelik_ke(nama):
         return "Nama tu pelik"
     return ""
 
+# BACA COOKIE - SEKALI JE, KALAU ADA TERUS MASUK, TAK TUNJUK LOGIN
 if ADA_COOKIE and not st.session_state.profile_done and not st.session_state.cookie_dibaca:
     try:
+        time.sleep(0.5)
         c_nama = cookie_mgr.get("hayden_nama")
         c_umur = cookie_mgr.get("hayden_umur")
         if c_nama and c_umur:
@@ -258,6 +270,12 @@ if ADA_COOKIE and not st.session_state.profile_done and not st.session_state.coo
                 st.session_state.cookie_dibaca = True
                 st.rerun()
             else:
+                # Kod dah habis - padam cookie, baru tunjuk login balik
+                try:
+                    cookie_mgr.delete("hayden_nama")
+                    cookie_mgr.delete("hayden_umur")
+                except:
+                    pass
                 st.session_state.cookie_dibaca = True
         else:
             st.session_state.cookie_dibaca = True
@@ -292,12 +310,7 @@ if not st.session_state.profile_done:
                     save_user(nama_bersih, int(umur_in))
                     st.session_state.profile_done = True
                     st.session_state.cookie_dibaca = True
-                    if ADA_COOKIE:
-                        try:
-                            cookie_mgr.set("hayden_nama", nama_bersih)
-                            cookie_mgr.set("hayden_umur", str(int(umur_in)))
-                        except:
-                            pass
+                    simpan_cookie(nama_bersih, int(umur_in), 365)
                     st.rerun()
             else:
                 aktif, baki_hari = check_user_aktif(nama_bersih)
@@ -307,12 +320,7 @@ if not st.session_state.profile_done:
                     save_user(nama_bersih, int(umur_in))
                     st.session_state.profile_done = True
                     st.session_state.cookie_dibaca = True
-                    if ADA_COOKIE:
-                        try:
-                            cookie_mgr.set("hayden_nama", nama_bersih)
-                            cookie_mgr.set("hayden_umur", str(int(umur_in)))
-                        except:
-                            pass
+                    simpan_cookie(nama_bersih, int(umur_in), baki_hari)
                     st.rerun()
                 else:
                     if not kod_in.strip():
@@ -320,17 +328,18 @@ if not st.session_state.profile_done:
                     else:
                         ok, msg = guna_kod(kod_in, nama_bersih)
                         if ok:
+                            # Cari berapa hari kod ni
+                            semua_tmp = load_kod()
+                            hari_baru = 14
+                            for kk, vv in semua_tmp.items():
+                                if vv.get("used_by","").lower() == nama_bersih.lower():
+                                    hari_baru = vv.get("hari", 14)
                             st.session_state.nama_pengguna = nama_bersih
                             st.session_state.umur_pengguna = int(umur_in)
                             save_user(nama_bersih, int(umur_in))
                             st.session_state.profile_done = True
                             st.session_state.cookie_dibaca = True
-                            if ADA_COOKIE:
-                                try:
-                                    cookie_mgr.set("hayden_nama", nama_bersih)
-                                    cookie_mgr.set("hayden_umur", str(int(umur_in)))
-                                except:
-                                    pass
+                            simpan_cookie(nama_bersih, int(umur_in), hari_baru)
                             st.success(msg)
                             st.rerun()
                         else:
@@ -343,6 +352,7 @@ if st.session_state.nama_pengguna.lower() not in ADMIN_KOD:
         st.error("Tempoh kau dah habis! Bayar lagi untuk kod baru, lepas tu masuk balik Nama + Umur + Kod Baru.")
         if st.button("Keluar & Masuk Kod Baru"):
             st.session_state.profile_done = False
+            st.session_state.cookie_dibaca = True
             if ADA_COOKIE:
                 try:
                     cookie_mgr.delete("hayden_nama")
