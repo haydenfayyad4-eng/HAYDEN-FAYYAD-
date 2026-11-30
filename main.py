@@ -16,7 +16,7 @@ try:
 except:
     ADA_COOKIE = False
 
-st.set_page_config(page_title="Hayden AI")
+st.set_page_config(page_title="Hayden AI", initial_sidebar_state="expanded")
 st.title("Hayden AI 🤖")
 
 FAIL_USERS = "name_and_age_user.json"
@@ -185,7 +185,7 @@ def check_spam(nama):
     st.session_state[key].append(now)
     return len(st.session_state[key]) > 20
 
-st.markdown("""<style>[data-testid="stToolbar"]{visibility:hidden !important;}[data-testid="stDecoration"]{visibility:hidden !important;}[data-testid="stStatusWidget"]{visibility:hidden !important;}</style>""", unsafe_allow_html=True)
+st.markdown("""<style>[data-testid="stDecoration"]{visibility:hidden !important;}[data-testid="stStatusWidget"]{visibility:hidden !important;}</style>""", unsafe_allow_html=True)
 if "profile_done" not in st.session_state:
     st.session_state.profile_done = False
 if "nama_pengguna" not in st.session_state:
