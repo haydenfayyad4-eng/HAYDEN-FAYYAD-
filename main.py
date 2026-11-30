@@ -8,6 +8,7 @@ import urllib.parse
 import random
 import hashlib
 import base64
+import string
 from datetime import date
 try:
     from extra_streamlit_components import CookieManager
@@ -20,10 +21,75 @@ st.title("Hayden AI 🤖")
 
 FAIL_USERS = "name_and_age_user.json"
 FAIL_LOCK = "lock_group.json"
+FAIL_KOD = "kod.json"
 if ADA_COOKIE:
     cookie_mgr = CookieManager()
 else:
     cookie_mgr = None
+
+# ========== KOD ADMIN - DALAM NAMA TERUS ==========
+# Adam tulis "Adam A" , Acap tulis "Acap B"
+ADMIN_KOD = {"adam": "A", "acap": "B"}
+
+def load_kod():
+    if not os.path.exists(FAIL_KOD):
+        return {}
+    try:
+        with open(FAIL_KOD, "r") as f:
+            return json.load(f)
+    except:
+        return {}
+def save_kod(d):
+    with open(FAIL_KOD, "w") as f:
+        json.dump(d, f)
+def buat_kod_baru():
+    kod = "HAYDEN-" + "".join(random.choice(string.ascii_uppercase + string.digits) for _ in range(4))
+    semua = load_kod()
+    semua[kod] = {"status": "BELUM GUNA", "used_by": "", "created": time.time(), "expiry": 0}
+    save_kod(semua)
+    return kod
+def check_user_aktif(nama):
+    if nama.lower().strip() in ADMIN_KOD:
+        return True, 999
+    semua = load_kod()
+    for kod, info in semua.items():
+        if info.get("used_by", "").lower() == nama.lower().strip() and info.get("status") == "DAH GUNA":
+            baki_hari = (info.get("expiry", 0) - time.time()) / 86400
+            if baki_hari > 0:
+                return True, int(baki_hari) + 1
+            else:
+                info["status"] = "DAH EXPIRED"
+                save_kod(semua)
+    return False, 0
+def guna_kod(kod_input, nama):
+    kod_input = kod_input.strip().upper()
+    semua = load_kod()
+    if kod_input not in semua:
+        return False, "Kod ni tak wujud. Check balik huruf dia."
+    info = semua[kod_input]
+    if info.get("status") == "DAH GUNA":
+        return False, "Kod ni DAH TERBAKAR! Dah digunakan oleh " + info.get("used_by", "") + ". Beli kod baru."
+    if info.get("status") == "DAH EXPIRED":
+        return False, "Kod ni dah expired."
+    info["status"] = "DAH GUNA"
+    info["used_by"] = nama.strip()
+    info["expiry"] = time.time() + (14 * 86400)
+    semua[kod_input] = info
+    save_kod(semua)
+    return True, "Ngam! Kod dah aktif untuk 14 hari."
+def pecah_nama_kod(teks):
+    # "Adam A" -> nama=Adam, kod=A
+    # "Acap B" -> nama=Acap, kod=B
+    # "Ali HAYDEN-A1B2" -> nama=Ali, kod=HAYDEN-A1B2
+    # "Ali" -> nama=Ali, kod=""
+    teks = teks.strip()
+    parts = teks.split()
+    if len(parts) >= 2:
+        kod = parts[-1]
+        nama = " ".join(parts[:-1])
+        return nama.strip(), kod.strip()
+    else:
+        return teks, ""
 
 def dapat_kunci():
     try:
@@ -168,6 +234,8 @@ if "cookie_dibaca" not in st.session_state:
 
 def nama_pelik_ke(nama):
     n = nama.strip().lower()
+    if n in ADMIN_KOD:
+        return ""
     if len(n) < 2 or len(n) > 20:
         return "Nama kena 2 sampai 20 huruf je we"
     if not re.match(r'^[a-zA-Z ]+$', nama.strip()):
@@ -187,11 +255,15 @@ if ADA_COOKIE and not st.session_state.profile_done and not st.session_state.coo
         c_nama = cookie_mgr.get("hayden_nama")
         c_umur = cookie_mgr.get("hayden_umur")
         if c_nama and c_umur:
-            st.session_state.nama_pengguna = str(c_nama)
-            st.session_state.umur_pengguna = int(float(str(c_umur)))
-            st.session_state.profile_done = True
-            st.session_state.cookie_dibaca = True
-            st.rerun()
+            aktif, _ = check_user_aktif(str(c_nama))
+            if aktif:
+                st.session_state.nama_pengguna = str(c_nama)
+                st.session_state.umur_pengguna = int(float(str(c_umur)))
+                st.session_state.profile_done = True
+                st.session_state.cookie_dibaca = True
+                st.rerun()
+            else:
+                st.session_state.cookie_dibaca = True
         else:
             st.session_state.cookie_dibaca = True
     except:
@@ -199,11 +271,15 @@ if ADA_COOKIE and not st.session_state.profile_done and not st.session_state.coo
 
 if not st.session_state.profile_done:
     st.subheader("Hai, aku Hayden AI")
-    st.write("Sebelum borak, kenal dulu. Isi sekali je, lepas ni dia ingat terus.")
-    nama_in = st.text_input("Nama kau siapa?")
+    st.write("RM2 untuk 2 minggu. Bayar Cash / TnG kat Adam / Acap, nanti dapat Kod.")
+    st.write("Cara masuk: Tulis nama + kod sekali. Contoh:")
+    st.write("- Boss tulis: **Adam A**")
+    st.write("- Assistant tulis: **Acap B**")
+    st.write("- Orang biasa tulis: **Ali HAYDEN-A1B2**")
+    nama_kod_in = st.text_input("Nama + Kod (sekali je):", placeholder="Adam A / Acap B / Ali HAYDEN-A1B2")
     umur_in = st.number_input("Umur kau berapa?", min_value=0, max_value=100, step=1)
     if st.button("Mula Borak"):
-        nama_bersih = cuci_input(nama_in)
+        nama_bersih, kod_in = pecah_nama_kod(cuci_input(nama_kod_in))
         err = nama_pelik_ke(nama_bersih)
         if err:
             st.error(err)
@@ -212,19 +288,77 @@ if not st.session_state.profile_done:
         elif umur_in < 13:
             st.error("Kena 13 ke atas baru boleh borak.")
         else:
-            st.session_state.nama_pengguna = nama_bersih
-            st.session_state.umur_pengguna = int(umur_in)
-            save_user(nama_bersih, int(umur_in))
-            st.session_state.profile_done = True
-            st.session_state.cookie_dibaca = True
+            # ===== ADMIN - NAMA + KOD DALAM SATU KOTAK =====
+            if nama_bersih.lower() in ADMIN_KOD:
+                kod_betul = ADMIN_KOD[nama_bersih.lower()]
+                if kod_in != kod_betul:
+                    st.error("Kau tulis " + nama_bersih + " tapi kod salah! Boss kena tulis Adam A, Assistant kena tulis Acap B.")
+                else:
+                    st.session_state.nama_pengguna = nama_bersih
+                    st.session_state.umur_pengguna = int(umur_in)
+                    save_user(nama_bersih, int(umur_in))
+                    st.session_state.profile_done = True
+                    st.session_state.cookie_dibaca = True
+                    if ADA_COOKIE:
+                        try:
+                            cookie_mgr.set("hayden_nama", nama_bersih)
+                            cookie_mgr.set("hayden_umur", str(int(umur_in)))
+                        except:
+                            pass
+                    st.rerun()
+            else:
+                # ===== ORANG BIASA =====
+                aktif, baki_hari = check_user_aktif(nama_bersih)
+                if aktif:
+                    st.session_state.nama_pengguna = nama_bersih
+                    st.session_state.umur_pengguna = int(umur_in)
+                    save_user(nama_bersih, int(umur_in))
+                    st.session_state.profile_done = True
+                    st.session_state.cookie_dibaca = True
+                    if ADA_COOKIE:
+                        try:
+                            cookie_mgr.set("hayden_nama", nama_bersih)
+                            cookie_mgr.set("hayden_umur", str(int(umur_in)))
+                        except:
+                            pass
+                    st.rerun()
+                else:
+                    if not kod_in.strip():
+                        st.error("Kau belum aktif lagi. Tulis macam ni: Ali HAYDEN-A1B2")
+                    else:
+                        ok, msg = guna_kod(kod_in, nama_bersih)
+                        if ok:
+                            st.session_state.nama_pengguna = nama_bersih
+                            st.session_state.umur_pengguna = int(umur_in)
+                            save_user(nama_bersih, int(umur_in))
+                            st.session_state.profile_done = True
+                            st.session_state.cookie_dibaca = True
+                            if ADA_COOKIE:
+                                try:
+                                    cookie_mgr.set("hayden_nama", nama_bersih)
+                                    cookie_mgr.set("hayden_umur", str(int(umur_in)))
+                                except:
+                                    pass
+                            st.success(msg)
+                            st.rerun()
+                        else:
+                            st.error(msg)
+    st.stop()
+
+if st.session_state.nama_pengguna.lower() not in ADMIN_KOD:
+    aktif2, _ = check_user_aktif(st.session_state.nama_pengguna)
+    if not aktif2:
+        st.error("Tempoh 14 hari kau dah habis! Bayar RM2 lagi untuk kod baru.")
+        if st.button("Keluar & Masuk Kod Baru"):
+            st.session_state.profile_done = False
             if ADA_COOKIE:
                 try:
-                    cookie_mgr.set("hayden_nama", nama_bersih)
-                    cookie_mgr.set("hayden_umur", str(int(umur_in)))
+                    cookie_mgr.delete("hayden_nama")
+                    cookie_mgr.delete("hayden_umur")
                 except:
                     pass
             st.rerun()
-    st.stop()
+        st.stop()
 
 st.caption("Hayden rasa: " + st.session_state.mood_hayden + " | Kau: " + st.session_state.nama_pengguna + " | Umur: " + str(st.session_state.umur_pengguna))
 
@@ -427,6 +561,11 @@ if ADA_API and st.session_state.api_status == "Belum check":
 st.sidebar.title("Hayden AI 🤖")
 st.sidebar.write("Kau: " + st.session_state.nama_pengguna)
 st.sidebar.write("Umur: " + str(st.session_state.umur_pengguna))
+if st.session_state.nama_pengguna.lower() in ADMIN_KOD:
+    st.sidebar.success("ADMIN - FREE")
+else:
+    _, baki_hari2 = check_user_aktif(st.session_state.nama_pengguna)
+    st.sidebar.write("Bayar: Aktif lagi " + str(baki_hari2) + " hari")
 st.sidebar.write("Security: ON")
 if st.sidebar.button("Tukar Nama / Umur"):
     if ADA_COOKIE:
@@ -438,6 +577,19 @@ if st.sidebar.button("Tukar Nama / Umur"):
     st.session_state.profile_done = False
     st.session_state.cookie_dibaca = True
     st.rerun()
+
+if st.session_state.nama_pengguna.lower() in ADMIN_KOD:
+    st.sidebar.write("---")
+    st.sidebar.subheader("ACAP - BUAT KOD BAYAR")
+    if st.sidebar.button("Buat Kod Baru RM2"):
+        kod_baru = buat_kod_baru()
+        st.sidebar.success("Kod Baru: " + kod_baru)
+        st.sidebar.write("Copy kod ni, bagi kat orang yang dah bayar Cash / TnG.")
+    st.sidebar.write("SENARAI KOD:")
+    semua_kod = load_kod()
+    for k, v in list(semua_kod.items())[-20:]:
+        st.sidebar.write(k + " | " + v.get("status", "") + " | " + v.get("used_by", "-"))
+
 st.sidebar.write("API CHECK")
 if not ADA_API:
     st.sidebar.error("Gemini: TAK ADA")
@@ -611,11 +763,7 @@ def buat_prompt(q, mode_chat):
 def tanya_groq(q, mode_chat):
     if not ADA_GROQ:
         return None
-    senarai_model_groq = [
-        "gemma-4-26b-a4b-it",
-        "llama-3.1-8b-instant",
-        "llama-3.3-70b-versatile"
-    ]
+    senarai_model_groq = ["gemma-4-26b-a4b-it", "llama-3.1-8b-instant", "llama-3.3-70b-versatile"]
     for model_groq in senarai_model_groq:
         try:
             url = "https://api.groq.com/openai/v1/chat/completions"
@@ -715,14 +863,6 @@ def buat_gambar_flux(prompt_gambar):
             return nama_fail
     except:
         return None
-    return None
-def buat_gambar_gemini(prompt_gambar):
-    fail = buat_gambar_nano(prompt_gambar)
-    if fail:
-        return fail
-    fail2 = buat_gambar_flux(prompt_gambar)
-    if fail2:
-        return fail2
     return None
 def tunjuk_gambar(prompt_gambar, key_unik):
     if key_unik in st.session_state.gambar_backup:
