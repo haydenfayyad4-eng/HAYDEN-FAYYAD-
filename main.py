@@ -27,8 +27,7 @@ if ADA_COOKIE:
 else:
     cookie_mgr = None
 
-# ========== KOD ADMIN - DALAM NAMA TERUS ==========
-# Adam tulis "Adam A" , Acap tulis "Acap B"
+# Kod khas admin - JANGAN TUNJUK KAT MANA-MANA UI
 ADMIN_KOD = {"adam": "A", "acap": "B"}
 
 def load_kod():
@@ -78,10 +77,6 @@ def guna_kod(kod_input, nama):
     save_kod(semua)
     return True, "Ngam! Kod dah aktif untuk 14 hari."
 def pecah_nama_kod(teks):
-    # "Adam A" -> nama=Adam, kod=A
-    # "Acap B" -> nama=Acap, kod=B
-    # "Ali HAYDEN-A1B2" -> nama=Ali, kod=HAYDEN-A1B2
-    # "Ali" -> nama=Ali, kod=""
     teks = teks.strip()
     parts = teks.split()
     if len(parts) >= 2:
@@ -272,11 +267,9 @@ if ADA_COOKIE and not st.session_state.profile_done and not st.session_state.coo
 if not st.session_state.profile_done:
     st.subheader("Hai, aku Hayden AI")
     st.write("RM2 untuk 2 minggu. Bayar Cash / TnG kat Adam / Acap, nanti dapat Kod.")
-    st.write("Cara masuk: Tulis nama + kod sekali. Contoh:")
-    st.write("- Boss tulis: **Adam A**")
-    st.write("- Assistant tulis: **Acap B**")
-    st.write("- Orang biasa tulis: **Ali HAYDEN-A1B2**")
-    nama_kod_in = st.text_input("Nama + Kod (sekali je):", placeholder="Adam A / Acap B / Ali HAYDEN-A1B2")
+    st.write("Cara masuk: Tulis nama + kod sekali.")
+    st.write("Contoh orang biasa: Ali HAYDEN-A1B2")
+    nama_kod_in = st.text_input("Nama + Kod:", placeholder="Contoh: Ali HAYDEN-A1B2")
     umur_in = st.number_input("Umur kau berapa?", min_value=0, max_value=100, step=1)
     if st.button("Mula Borak"):
         nama_bersih, kod_in = pecah_nama_kod(cuci_input(nama_kod_in))
@@ -288,11 +281,10 @@ if not st.session_state.profile_done:
         elif umur_in < 13:
             st.error("Kena 13 ke atas baru boleh borak.")
         else:
-            # ===== ADMIN - NAMA + KOD DALAM SATU KOTAK =====
             if nama_bersih.lower() in ADMIN_KOD:
                 kod_betul = ADMIN_KOD[nama_bersih.lower()]
                 if kod_in != kod_betul:
-                    st.error("Kau tulis " + nama_bersih + " tapi kod salah! Boss kena tulis Adam A, Assistant kena tulis Acap B.")
+                    st.error("Kod salah! Cuba check balik kod kau.")
                 else:
                     st.session_state.nama_pengguna = nama_bersih
                     st.session_state.umur_pengguna = int(umur_in)
@@ -307,7 +299,6 @@ if not st.session_state.profile_done:
                             pass
                     st.rerun()
             else:
-                # ===== ORANG BIASA =====
                 aktif, baki_hari = check_user_aktif(nama_bersih)
                 if aktif:
                     st.session_state.nama_pengguna = nama_bersih
@@ -580,7 +571,7 @@ if st.sidebar.button("Tukar Nama / Umur"):
 
 if st.session_state.nama_pengguna.lower() in ADMIN_KOD:
     st.sidebar.write("---")
-    st.sidebar.subheader("ACAP - BUAT KOD BAYAR")
+    st.sidebar.subheader("BUAT KOD BAYAR")
     if st.sidebar.button("Buat Kod Baru RM2"):
         kod_baru = buat_kod_baru()
         st.sidebar.success("Kod Baru: " + kod_baru)
