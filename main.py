@@ -292,8 +292,13 @@ if "mode_hayden" not in st.session_state:
     st.session_state.mode_hayden = "Biasa"
 if "homework_on" not in st.session_state:
     st.session_state.homework_on = False
+if "auto_mode_on" not in st.session_state:
+    st.session_state.auto_mode_on = True
+if "mode_auto_sekarang" not in st.session_state:
+    st.session_state.mode_auto_sekarang = "Biasa"
+if "last_api_pakai" not in st.session_state:
+    st.session_state.last_api_pakai = ""
 
-# WARNA CERAH
 if st.session_state.get("is_premium", False):
     st.markdown("""<style>
     [data-testid="stAppViewContainer"]{background: linear-gradient(135deg, #6aa5ff 0%, #7b8cff 30%, #9a7bff 60%, #b18cff 100%) !important;}
@@ -364,7 +369,7 @@ if ADA_COOKIE and not st.session_state.profile_done and not st.session_state.coo
 if not st.session_state.profile_done:
     st.subheader("Hai, aku Hayden AI")
     st.write("**BIASA:** Biru Cerah - RM1 Seminggu / RM2 2 Minggu / RM3 3 Minggu")
-    st.write("**PREMIUM 👑:** Biru Cerah + Purple Cerah - RM5 Seminggu / RM10 Sebulan - Unlimited + Ingat Kau + Mode Hayden + Homework Mode")
+    st.write("**PREMIUM 👑:** Biru Cerah + Purple Cerah - RM5 Seminggu / RM10 Sebulan - Unlimited + 7 API Free + Ingat Kau + Auto Mode + Homework Auto")
     st.write("Cara masuk: Tulis nama + kod sekali.")
     st.write("Biasa: Ali HAYDEN-A1B2 | Premium: Ali PREMIUM-A1B2")
     nama_kod_in = st.text_input("Nama + Kod:", placeholder="Contoh: Ali HAYDEN-A1B2")
@@ -443,32 +448,62 @@ if st.session_state.nama_pengguna.lower() not in ADMIN_KOD:
 IS_ADMIN = st.session_state.nama_pengguna.lower().strip() in ADMIN_KOD
 
 if st.session_state.is_premium:
-    st.caption("👑 PREMIUM | Kau: " + st.session_state.nama_pengguna)
+    if st.session_state.auto_mode_on:
+        st.caption("👑 PREMIUM | Auto Mode: " + st.session_state.mode_auto_sekarang + " 🤖 | API: " + st.session_state.last_api_pakai + " | Kau: " + st.session_state.nama_pengguna)
+    else:
+        st.caption("👑 PREMIUM | Mode Manual: " + st.session_state.mode_hayden + " | Kau: " + st.session_state.nama_pengguna)
 else:
     st.caption("BIASA | Kau: " + st.session_state.nama_pengguna)
 
-# API KEY
+# ===== SEMUA API KEY - BACA DARI SECRETS JE, JANGAN LETAK DALAM MAIN KOD =====
 GEMINI_KEYS = []
 GROQ_KEYS = []
+OPENROUTER_KEYS = []
+MISTRAL_KEYS = []
+SAMBANOVA_KEYS = []
 try:
-    for k in ["GEMINI_API_KEY", "GEMINI_API_KEY2"]:
+    for k in ["GEMINI_API_KEY", "GEMINI_API_KEY2", "GEMINI_API_KEY3"]:
         v = str(st.secrets.get(k, "")).strip()
         if len(v) > 20:
             GEMINI_KEYS.append(v)
-    for k in ["GROQ_API_KEY", "GROQ_API_KEY2"]:
+    for k in ["GROQ_API_KEY", "GROQ_API_KEY2", "GROQ_API_KEY3"]:
         v = str(st.secrets.get(k, "")).strip()
         if len(v) > 10:
             GROQ_KEYS.append(v)
+    for k in ["OPENROUTER_API_KEY", "OPENROUTER_API_KEY2"]:
+        v = str(st.secrets.get(k, "")).strip()
+        if len(v) > 10:
+            OPENROUTER_KEYS.append(v)
+    for k in ["MISTRAL_API_KEY", "MISTRAL_API_KEY2"]:
+        v = str(st.secrets.get(k, "")).strip()
+        if len(v) > 10:
+            MISTRAL_KEYS.append(v)
+    for k in ["SAMBANOVA_API_KEY"]:
+        v = str(st.secrets.get(k, "")).strip()
+        if len(v) > 10:
+            SAMBANOVA_KEYS.append(v)
+    COHERE_KEY = str(st.secrets.get("COHERE_API_KEY", "")).strip()
+    # NI BAHAGIAN CLOUDFLARE - DIA BACA DARI SECRETS, TAK PAYAH TAMBAH APA-APA LAGI KAT MAIN KOD
+    CF_ACCOUNT = str(st.secrets.get("CLOUDFLARE_ACCOUNT_ID", "")).strip()
+    CF_TOKEN = str(st.secrets.get("CLOUDFLARE_API_TOKEN", "")).strip()
     if "GROUP_KOD" in st.secrets:
         GROUP_KOD = str(st.secrets["GROUP_KOD"]).strip()
     else:
         GROUP_KOD = "velvet.hour"
 except:
     GROUP_KOD = "velvet.hour"
+    COHERE_KEY = ""
+    CF_ACCOUNT = ""
+    CF_TOKEN = ""
 GEMINI_KEY = GEMINI_KEYS[0] if GEMINI_KEYS else ""
 GROQ_KEY = GROQ_KEYS[0] if GROQ_KEYS else ""
 ADA_API = len(GEMINI_KEYS) > 0
 ADA_GROQ = len(GROQ_KEYS) > 0
+ADA_OPENROUTER = len(OPENROUTER_KEYS) > 0
+ADA_MISTRAL = len(MISTRAL_KEYS) > 0
+ADA_SAMBANOVA = len(SAMBANOVA_KEYS) > 0
+ADA_COHERE = len(COHERE_KEY) > 10
+ADA_CF = len(CF_ACCOUNT) > 5 and len(CF_TOKEN) > 10
 if "api_key_index" not in st.session_state:
     st.session_state.api_key_index = 0
 
@@ -652,7 +687,6 @@ except:
 if ADA_API and st.session_state.api_status == "Belum check":
     pekerja_check_api()
 
-# ===== SIDEBAR - SUSUNAN BARU =====
 if st.session_state.is_premium:
     st.sidebar.title("Hayden AI 👑 PREMIUM")
 else:
@@ -660,14 +694,22 @@ else:
 st.sidebar.write("Kau: " + st.session_state.nama_pengguna)
 st.sidebar.write("Umur: " + str(st.session_state.umur_pengguna))
 
-# HIJAU - PREMIUM CONTROLS MASUK SIDEBAR, BUKAN TENGAH-TENGAH LAGI
 if st.session_state.is_premium:
     st.sidebar.write("---")
-    st.sidebar.subheader("🎭 MODE HAYDEN")
-    mode_baru = st.sidebar.radio("Pilih perangai Hayden:", ["Biasa", "Garang 🔥", "Manja 🥺", "Lawak 😂", "Serius 🧐", "Cikgu 👨‍🏫"], key="mode_radio_sidebar")
-    if mode_baru != st.session_state.mode_hayden:
-        st.session_state.mode_hayden = mode_baru
+    st.sidebar.subheader("🤖 AUTO MODE HAYDEN")
+    auto_baru = st.sidebar.toggle("Auto Tukar Mode Ikut Soalan", value=st.session_state.auto_mode_on, key="auto_mode_toggle")
+    if auto_baru != st.session_state.auto_mode_on:
+        st.session_state.auto_mode_on = auto_baru
         st.rerun()
+    if st.session_state.auto_mode_on:
+        st.sidebar.success("AUTO ON - Hayden tukar sendiri")
+        st.sidebar.write("Mode sekarang: " + st.session_state.mode_auto_sekarang)
+    else:
+        st.sidebar.write("AUTO OFF - Ikut pilihan kau bawah ni")
+        mode_baru = st.sidebar.radio("Pilih perangai Hayden:", ["Biasa", "Garang 🔥", "Manja 🥺", "Lawak 😂", "Serius 🧐", "Cikgu 👨‍🏫"], key="mode_radio_sidebar")
+        if mode_baru != st.session_state.mode_hayden:
+            st.session_state.mode_hayden = mode_baru
+            st.rerun()
     st.sidebar.write("---")
     st.sidebar.subheader("📚 HOMEWORK MODE")
     hw = st.sidebar.toggle("ON Homework Mode", value=st.session_state.homework_on, key="hw_toggle_sidebar")
@@ -677,7 +719,7 @@ if st.session_state.is_premium:
     if st.session_state.homework_on:
         st.sidebar.success("Homework ON - Jawab step by step")
     else:
-        st.sidebar.write("Homework OFF")
+        st.sidebar.write("Homework OFF - Auto ON kalau soalan sekolah")
     st.sidebar.write("---")
     st.sidebar.subheader("🧠 MEMORY KAU")
     mem2 = load_memory().get(st.session_state.nama_pengguna.lower().strip(), {})
@@ -703,8 +745,9 @@ else:
     st.sidebar.subheader("🚀 UPGRADE TO PREMIUM")
     st.sidebar.write("Biasa 150 soalan je sehari. Premium UNLIMITED!")
     st.sidebar.write("✅ Soalan Unlimited")
+    st.sidebar.write("✅ 7 API Free - Tak Habis-Habis")
     st.sidebar.write("✅ Ingat Kau - Hayden ingat borak lepas")
-    st.sidebar.write("✅ Mode Hayden - Garang / Manja / Lawak / Serius / Cikgu")
+    st.sidebar.write("✅ Auto Mode - Tukar sendiri ikut soalan")
     st.sidebar.write("✅ Homework Mode - Jawab step by step")
     st.sidebar.write("✅ Lukis gambar unlimited")
     st.sidebar.write("✅ Background Biru Cerah + Purple Cerah")
@@ -732,7 +775,6 @@ if st.sidebar.button("Tukar Nama / Umur"):
     st.session_state.cookie_dibaca = True
     st.rerun()
 
-# ===== MERAH - ADMIN JE NAMPAK =====
 if IS_ADMIN:
     st.sidebar.write("---")
     st.sidebar.success("ADMIN - FREE - PREMIUM")
@@ -756,22 +798,15 @@ if IS_ADMIN:
     for k, v in list(semua_kod.items())[-20:]:
         st.sidebar.write(k + " | " + v.get("jenis","BIASA") + " | " + v.get("status", "") + " | " + str(v.get("hari", 14)) + " hari | " + v.get("used_by", "-"))
     st.sidebar.write("---")
-    st.sidebar.write("API CHECK")
-    st.sidebar.write("Gemini Keys: " + str(len(GEMINI_KEYS)) + " | Groq Keys: " + str(len(GROQ_KEYS)))
-    if not ADA_API:
-        st.sidebar.error("Gemini: TAK ADA")
-    else:
-        if st.session_state.api_status == "BERSAMBUNG":
-            st.sidebar.success("Gemini: BERSAMBUNG")
-            st.sidebar.write(st.session_state.api_model)
-        elif st.session_state.api_status == "TAK BERSAMBUNG":
-            st.sidebar.error("Gemini: TAK BERSAMBUNG")
-        else:
-            st.sidebar.warning("Gemini tengah check...")
-    if ADA_GROQ:
-        st.sidebar.success("Groq Backup: ADA")
-    else:
-        st.sidebar.warning("Groq Backup: TAK ADA")
+    st.sidebar.write("7 API FREE CHECK")
+    st.sidebar.write("Gemini: " + str(len(GEMINI_KEYS)) + " key | " + st.session_state.api_status)
+    st.sidebar.write("Groq: " + str(len(GROQ_KEYS)) + " key | " + ("ADA" if ADA_GROQ else "TAK ADA"))
+    st.sidebar.write("OpenRouter: " + str(len(OPENROUTER_KEYS)) + " key | " + ("ADA" if ADA_OPENROUTER else "TAK ADA"))
+    st.sidebar.write("Mistral: " + str(len(MISTRAL_KEYS)) + " key | " + ("ADA" if ADA_MISTRAL else "TAK ADA"))
+    st.sidebar.write("SambaNova: " + str(len(SAMBANOVA_KEYS)) + " key | " + ("ADA" if ADA_SAMBANOVA else "TAK ADA"))
+    st.sidebar.write("Cloudflare: " + ("ADA" if ADA_CF else "TAK ADA"))
+    st.sidebar.write("Cohere: " + ("ADA" if ADA_COHERE else "TAK ADA"))
+    st.sidebar.write("Last API pakai: " + st.session_state.last_api_pakai)
     st.sidebar.success("Pelukis: Nano + Flux Free")
     st.sidebar.write("Mood: " + st.session_state.mood_hayden)
     st.sidebar.progress(st.session_state.mood_score / 100)
@@ -795,7 +830,6 @@ if IS_ADMIN:
     st.sidebar.write("Hayden: Online")
     st.sidebar.write("Hayden dah belajar: " + str(len(load_belajar())) + " soalan")
 
-# GROUP CHAT - ADMIN JE BOLEH BUKA DARI SIDEBAR, USER BIASA TAK NAMPAK BUTTON TU
 mode = "AI Biasa"
 if IS_ADMIN:
     if not st.session_state.group_ok:
@@ -916,14 +950,44 @@ def ubah_mood(e):
     if e == "maaf_user":
         st.session_state.mood_hayden = "gembira"
         st.session_state.mood_score = 100
+def kesan_mode_auto(q):
+    s = q.lower()
+    hw_kata = ["karangan", "esei", "essay", "kerja sekolah", "homework", "latihan", "soalan matematik", "selesaikan", "persamaan", "sains", "sejarah", "matematik", "add math", "fizik", "kimia", "tolong buat", "ajar aku", "macam mana nak jawab", "formula", "kira", "cikgu", "ustaz", "exam", "peperiksaan", "spm", "pt3"]
+    for k in hw_kata:
+        if k in s:
+            return "Cikgu 👨‍🏫"
+    manja_kata = ["sedih", "nangis", "menangis", "penat", "stress", "letih", "kecewa", "rindu", "sayang", "sunyi", "sepi", "takut", "risau", "down", "sakit hati", "patah hati", "putus", "teman", "peluk"]
+    for k in manja_kata:
+        if k in s:
+            return "Manja 🥺"
+    garang_kata = ["bodoh", "bengang", "marah", "menyampah", "benci", "geram", "sial", "pukimak", "lantak", "peduli apa", "tak guna", "bodohkan", "diam", "jangan kacau"]
+    for k in garang_kata:
+        if k in s:
+            return "Garang 🔥"
+    lawak_kata = ["lawak", "kelakar", "bosan", "boring", "roast", "roasting", "bahan", "gelak", "ketawa", "haha", "😂", "🤣", "funny", "joke", "pantun", "teka teki"]
+    for k in lawak_kata:
+        if k in s:
+            return "Lawak 😂"
+    serius_kata = ["bisnes", "duit", "business", "modal", "untung", "rugi", "kerja", "interview", "resume", "universiti", "kolej", "kerjaya", "politik", "ekonomi", "undang", "hukum", "kontrak", "pinjaman", "loan"]
+    for k in serius_kata:
+        if k in s:
+            return "Serius 🧐"
+    return "Biasa"
+def dapat_mode_sekarang():
+    if not st.session_state.get("is_premium", False):
+        return "Biasa"
+    if st.session_state.get("auto_mode_on", True):
+        return st.session_state.get("mode_auto_sekarang", "Biasa")
+    else:
+        return st.session_state.get("mode_hayden", "Biasa")
 def dapat_prompt_mode():
-    m = st.session_state.get("mode_hayden", "Biasa")
+    m = dapat_mode_sekarang()
     if not st.session_state.get("is_premium", False):
         return "Jawab Melayu rojak mesra, pendek. "
     if "Garang" in m:
         return "Kau Hayden mode GARANG. Cakap tegas, direct, pedas sikit tapi tak maki, macam abang garang yang sayang adik. Jangan lembut sangat. "
     if "Manja" in m:
-        return "Kau Hayden mode MANJA. Cakap manja, lembut, banyak 'alaa', 'ye ke', 'hehe', macam kawan manja. Mesra sangat. "
+        return "Kau Hayden mode MANJA. Cakap manja, lembut, banyak 'alaa', 'ye ke', 'hehe', macam kawan manja. Mesra sangat, pujuk dia. "
     if "Lawak" in m:
         return "Kau Hayden mode LAWAK. Setiap jawapan selit lawak, roasting manja, buat orang gelak. Jangan serius sangat. "
     if "Serius" in m:
@@ -935,6 +999,8 @@ def kesan_homework(q):
     if not st.session_state.get("is_premium", False):
         return False
     if st.session_state.get("homework_on", False):
+        return True
+    if dapat_mode_sekarang() == "Cikgu 👨‍🏫":
         return True
     s = q.lower()
     kata = ["karangan", "esei", "essay", "kerja sekolah", "homework", "latihan", "soalan matematik", "selesaikan", "persamaan", "sains", "sejarah", "bm ", "bi ", "matematik", "add math", "fizik", "kimia", "tolong buat", "ajar aku", "macam mana nak jawab"]
@@ -949,6 +1015,7 @@ def buat_prompt(q, mode_chat):
     if st.session_state.is_premium:
         intro += "Ini pengguna PREMIUM VIP, layan dia lagi best, jawapan lagi panjang dan pandai. "
         intro += dapat_memory_text(nama_u)
+        intro += "Mode kau sekarang: " + dapat_mode_sekarang() + ". Ikut mode tu betul-betul. "
     if mode_chat == "group":
         tg = load_topik_group()
         topik = tg.get("topik", "")
@@ -978,22 +1045,106 @@ def buat_prompt(q, mode_chat):
     base += "Soalan baru: "
     base += q
     return base
+
+def panggil_openai_style(url, headers, body):
+    try:
+        req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), headers=headers, method="POST")
+        with urllib.request.urlopen(req, timeout=25) as res:
+            data = json.loads(res.read().decode("utf-8"))
+            if "choices" in data and len(data["choices"]) > 0:
+                c = data["choices"][0]
+                if "message" in c and "content" in c["message"]:
+                    return c["message"]["content"]
+                if "text" in c:
+                    return c["text"]
+            if "text" in data:
+                return data["text"]
+            if "message" in data and "content" in data["message"]:
+                return data["message"]["content"]
+            return None
+    except:
+        return None
+
 def tanya_groq(q, mode_chat):
     if not ADA_GROQ:
         return None
     for groq_key in GROQ_KEYS:
-        try:
-            url = "https://api.groq.com/openai/v1/chat/completions"
-            body = {"model": "llama-3.3-70b-versatile", "messages": [{"role": "user", "content": buat_prompt(q, mode_chat)}], "temperature": 0.7, "max_tokens": 1500 if st.session_state.is_premium else 500}
-            req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), headers={"Content-Type": "application/json", "Authorization": "Bearer " + groq_key}, method="POST")
-            with urllib.request.urlopen(req, timeout=25) as res:
-                data = json.loads(res.read().decode("utf-8"))
-                txt = data["choices"][0]["message"]["content"]
-                if txt and len(txt) > 5:
-                    return txt
-        except:
-            continue
+        txt = panggil_openai_style("https://api.groq.com/openai/v1/chat/completions", {"Content-Type": "application/json", "Authorization": "Bearer " + groq_key}, {"model": "openai/gpt-oss-120b", "messages": [{"role": "user", "content": buat_prompt(q, mode_chat)}], "temperature": 0.7, "max_tokens": 1500 if st.session_state.is_premium else 500})
+        if txt and len(txt) > 5:
+            st.session_state.last_api_pakai = "Groq"
+            return txt
+        txt2 = panggil_openai_style("https://api.groq.com/openai/v1/chat/completions", {"Content-Type": "application/json", "Authorization": "Bearer " + groq_key}, {"model": "llama-3.3-70b-versatile", "messages": [{"role": "user", "content": buat_prompt(q, mode_chat)}], "temperature": 0.7, "max_tokens": 1000})
+        if txt2 and len(txt2) > 5:
+            st.session_state.last_api_pakai = "Groq"
+            return txt2
     return None
+
+def tanya_openrouter(q, mode_chat):
+    if not ADA_OPENROUTER:
+        return None
+    models_free = ["meta-llama/llama-3.3-70b-instruct:free", "qwen/qwen3-32b:free", "google/gemma-3-27b-it:free", "nvidia/nemotron-nano-9b-v2:free"]
+    for key in OPENROUTER_KEYS:
+        for mdl in models_free:
+            txt = panggil_openai_style("https://openrouter.ai/api/v1/chat/completions", {"Content-Type": "application/json", "Authorization": "Bearer " + key, "HTTP-Referer": "https://hayden-ai.streamlit.app", "X-Title": "Hayden AI"}, {"model": mdl, "messages": [{"role": "user", "content": buat_prompt(q, mode_chat)}], "max_tokens": 1200})
+            if txt and len(txt) > 5:
+                st.session_state.last_api_pakai = "OpenRouter"
+                return txt
+    return None
+
+def tanya_mistral(q, mode_chat):
+    if not ADA_MISTRAL:
+        return None
+    for key in MISTRAL_KEYS:
+        txt = panggil_openai_style("https://api.mistral.ai/v1/chat/completions", {"Content-Type": "application/json", "Authorization": "Bearer " + key}, {"model": "mistral-small-latest", "messages": [{"role": "user", "content": buat_prompt(q, mode_chat)}], "max_tokens": 1200})
+        if txt and len(txt) > 5:
+            st.session_state.last_api_pakai = "Mistral"
+            return txt
+    return None
+
+def tanya_sambanova(q, mode_chat):
+    if not ADA_SAMBANOVA:
+        return None
+    for key in SAMBANOVA_KEYS:
+        txt = panggil_openai_style("https://api.sambanova.ai/v1/chat/completions", {"Content-Type": "application/json", "Authorization": "Bearer " + key}, {"model": "Meta-Llama-3.3-70B-Instruct", "messages": [{"role": "user", "content": buat_prompt(q, mode_chat)}], "max_tokens": 1200})
+        if txt and len(txt) > 5:
+            st.session_state.last_api_pakai = "SambaNova"
+            return txt
+    return None
+
+def tanya_cloudflare(q, mode_chat):
+    if not ADA_CF:
+        return None
+    try:
+        url = "https://api.cloudflare.com/client/v4/accounts/" + CF_ACCOUNT + "/ai/run/@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+        body = {"messages": [{"role": "user", "content": buat_prompt(q, mode_chat)}]}
+        req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), headers={"Content-Type": "application/json", "Authorization": "Bearer " + CF_TOKEN}, method="POST")
+        with urllib.request.urlopen(req, timeout=25) as res:
+            data = json.loads(res.read().decode("utf-8"))
+            txt = data.get("result", {}).get("response", "")
+            if txt and len(txt) > 5:
+                st.session_state.last_api_pakai = "Cloudflare"
+                return txt
+    except:
+        pass
+    return None
+
+def tanya_cohere(q, mode_chat):
+    if not ADA_COHERE:
+        return None
+    try:
+        url = "https://api.cohere.com/v2/chat"
+        body = {"model": "command-a-03-2025", "messages": [{"role": "user", "content": buat_prompt(q, mode_chat)}]}
+        req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), headers={"Content-Type": "application/json", "Authorization": "Bearer " + COHERE_KEY}, method="POST")
+        with urllib.request.urlopen(req, timeout=25) as res:
+            data = json.loads(res.read().decode("utf-8"))
+            txt = data.get("message", {}).get("content", [{}])[0].get("text", "")
+            if txt and len(txt) > 5:
+                st.session_state.last_api_pakai = "Cohere"
+                return txt
+    except:
+        pass
+    return None
+
 def tanya_api(q, mode_chat):
     if ADA_API:
         dah = load_model_ok()
@@ -1019,12 +1170,28 @@ def tanya_api(q, mode_chat):
                             save_model_ok(gm)
                             st.session_state.api_status = "BERSAMBUNG"
                             st.session_state.api_model = gm
+                            st.session_state.last_api_pakai = "Gemini"
                             return txt, gm
                 except:
                     continue
-    j_groq = tanya_groq(q, mode_chat)
-    if j_groq:
-        return j_groq, "Groq"
+    j = tanya_groq(q, mode_chat)
+    if j:
+        return j, "Groq"
+    j = tanya_openrouter(q, mode_chat)
+    if j:
+        return j, "OpenRouter"
+    j = tanya_mistral(q, mode_chat)
+    if j:
+        return j, "Mistral"
+    j = tanya_sambanova(q, mode_chat)
+    if j:
+        return j, "SambaNova"
+    j = tanya_cloudflare(q, mode_chat)
+    if j:
+        return j, "Cloudflare"
+    j = tanya_cohere(q, mode_chat)
+    if j:
+        return j, "Cohere"
     st.session_state.api_status = "TAK BERSAMBUNG"
     return None, ""
 
@@ -1117,6 +1284,11 @@ def hayden_reply(q_raw, nama, mode_chat="biasa"):
         return "We, aku tak boleh bagi benda tu, tu rahsia Hayden."
     if check_spam(nama):
         return "We, slow sikit, kau spam laju sangat."
+    if st.session_state.get("is_premium", False) and st.session_state.get("auto_mode_on", True):
+        mode_baru_auto = kesan_mode_auto(q)
+        st.session_state.mode_auto_sekarang = mode_baru_auto
+        if mode_baru_auto == "Cikgu 👨‍🏫":
+            st.session_state.homework_on = True
     s = betulkan(q)
     emosi = kesan_emosi(q)
     if emosi:
@@ -1157,7 +1329,7 @@ def hayden_reply(q_raw, nama, mode_chat="biasa"):
         pekerja_belajar(q, j, random.randint(1,1000000), mode_chat)
         simpan_memory(nama, q, j, st.session_state.topik_biasa if mode_chat != "group" else "")
         return j
-    return "Gemini dengan Groq dua-dua tak sambung. Check kat tepi tu."
+    return "Semua 7 API dah habis. Cuba lagi esok, atau admin tambah key baru."
 if mode == "Group Chat":
     st.subheader("Group Chat - Adam dan Acap je")
     if st.session_state.nama == "":
@@ -1215,7 +1387,6 @@ else:
     if st.session_state.topik_biasa:
         st.write("Topik: " + st.session_state.topik_biasa)
     st.write("👑 PREMIUM - Soalan UNLIMITED" if st.session_state.is_premium else "Baki soalan kau hari ni: " + str(baki) + " / 150")
-    # DAH TAK ADA BUTTON HIJAU KAT TENGAH - SEMUA DAH PINDAH SIDEBAR
     for idx, m in enumerate(st.session_state.chat_biasa):
         with st.chat_message(m["role"]):
             if m["text"].startswith("[GAMBAR]"):
