@@ -96,7 +96,6 @@ def pecah_nama_kod(teks):
     else:
         return teks, ""
 
-# 1. MEMORY PREMIUM - INGAT KAU
 def load_memory():
     if not os.path.exists(FAIL_MEMORY):
         return {}
@@ -289,14 +288,12 @@ if "gambar_backup" not in st.session_state:
     st.session_state.gambar_backup = {}
 if "cookie_dibaca" not in st.session_state:
     st.session_state.cookie_dibaca = False
-# 2. MODE HAYDEN - PREMIUM JE
 if "mode_hayden" not in st.session_state:
     st.session_state.mode_hayden = "Biasa"
-# 3. HOMEWORK MODE
 if "homework_on" not in st.session_state:
     st.session_state.homework_on = False
 
-# WARNA CERAH - BIASA BIRU CERAH, PREMIUM BIRU CERAH + PURPLE CERAH
+# WARNA CERAH
 if st.session_state.get("is_premium", False):
     st.markdown("""<style>
     [data-testid="stAppViewContainer"]{background: linear-gradient(135deg, #6aa5ff 0%, #7b8cff 30%, #9a7bff 60%, #b18cff 100%) !important;}
@@ -443,16 +440,14 @@ if st.session_state.nama_pengguna.lower() not in ADMIN_KOD:
             st.rerun()
         st.stop()
 
-if st.session_state.is_premium:
-    st.caption("👑 PREMIUM | Mode: " + st.session_state.mode_hayden + " | Homework: " + ("ON" if st.session_state.homework_on else "OFF") + " | Kau: " + st.session_state.nama_pengguna)
-    # Tunjuk memory kalau ada
-    mem = load_memory().get(st.session_state.nama_pengguna.lower().strip(), {})
-    if mem.get("chat"):
-        st.caption("Aku ingat kau! Last kita borak pasal: " + ", ".join(mem.get("topik_lama", [])[-2:]))
-else:
-    st.caption("BIASA | Hayden rasa: " + st.session_state.mood_hayden + " | Kau: " + st.session_state.nama_pengguna)
+IS_ADMIN = st.session_state.nama_pengguna.lower().strip() in ADMIN_KOD
 
-# API KEY 2 GEMINI + 2 GROQ
+if st.session_state.is_premium:
+    st.caption("👑 PREMIUM | Kau: " + st.session_state.nama_pengguna)
+else:
+    st.caption("BIASA | Kau: " + st.session_state.nama_pengguna)
+
+# API KEY
 GEMINI_KEYS = []
 GROQ_KEYS = []
 try:
@@ -657,45 +652,45 @@ except:
 if ADA_API and st.session_state.api_status == "Belum check":
     pekerja_check_api()
 
-# SIDEBAR
+# ===== SIDEBAR - SUSUNAN BARU =====
 if st.session_state.is_premium:
     st.sidebar.title("Hayden AI 👑 PREMIUM")
 else:
     st.sidebar.title("Hayden AI - BIASA")
 st.sidebar.write("Kau: " + st.session_state.nama_pengguna)
 st.sidebar.write("Umur: " + str(st.session_state.umur_pengguna))
-if st.session_state.nama_pengguna.lower() in ADMIN_KOD:
-    st.sidebar.success("ADMIN - FREE - PREMIUM")
-elif st.session_state.is_premium:
-    st.sidebar.success("👑 PREMIUM - UNLIMITED")
-    # 2. MODE HAYDEN - PREMIUM JE
+
+# HIJAU - PREMIUM CONTROLS MASUK SIDEBAR, BUKAN TENGAH-TENGAH LAGI
+if st.session_state.is_premium:
     st.sidebar.write("---")
     st.sidebar.subheader("🎭 MODE HAYDEN")
-    mode_baru = st.sidebar.radio("Pilih perangai Hayden:", ["Biasa", "Garang 🔥", "Manja 🥺", "Lawak 😂", "Serius 🧐", "Cikgu 👨‍🏫"])
+    mode_baru = st.sidebar.radio("Pilih perangai Hayden:", ["Biasa", "Garang 🔥", "Manja 🥺", "Lawak 😂", "Serius 🧐", "Cikgu 👨‍🏫"], key="mode_radio_sidebar")
     if mode_baru != st.session_state.mode_hayden:
         st.session_state.mode_hayden = mode_baru
         st.rerun()
-    st.sidebar.write("Mode sekarang: " + st.session_state.mode_hayden)
-    # 3. HOMEWORK MODE
     st.sidebar.write("---")
     st.sidebar.subheader("📚 HOMEWORK MODE")
-    hw = st.sidebar.toggle("ON Homework Mode", value=st.session_state.homework_on)
+    hw = st.sidebar.toggle("ON Homework Mode", value=st.session_state.homework_on, key="hw_toggle_sidebar")
     if hw != st.session_state.homework_on:
         st.session_state.homework_on = hw
         st.rerun()
     if st.session_state.homework_on:
         st.sidebar.success("Homework ON - Jawab step by step")
-        st.sidebar.write("Taip je soalan sekolah kau, contoh: 'tolong buat karangan pasal kucing' atau 'selesaikan 2x + 3 = 9'")
     else:
-        st.sidebar.write("Homework OFF - Borak biasa je")
-    # MEMORY INFO
+        st.sidebar.write("Homework OFF")
     st.sidebar.write("---")
     st.sidebar.subheader("🧠 MEMORY KAU")
     mem2 = load_memory().get(st.session_state.nama_pengguna.lower().strip(), {})
     st.sidebar.write("Aku ingat " + str(len(mem2.get("chat", []))) + " borak kau")
     if mem2.get("topik_lama"):
         st.sidebar.write("Topik kau: " + ", ".join(mem2.get("topik_lama", [])[-3:]))
-    if st.sidebar.button("Padam Memory Aku"):
+    if st.sidebar.button("🧠 Aku Ingat Kau", key="ingat_sidebar"):
+        memx = load_memory().get(st.session_state.nama_pengguna.lower().strip(), {})
+        if memx.get("chat"):
+            st.sidebar.info("Aku ingat kau borak pasal: " + ", ".join(memx.get("topik_lama", [])[-3:]))
+        else:
+            st.sidebar.info("Belum ada memory lagi, borak dulu, esok aku ingat.")
+    if st.sidebar.button("Padam Memory Aku", key="padam_memory_sidebar"):
         semua_m = load_memory()
         if st.session_state.nama_pengguna.lower().strip() in semua_m:
             del semua_m[st.session_state.nama_pengguna.lower().strip()]
@@ -723,7 +718,8 @@ else:
         if st.sidebar.button("Tutup"):
             st.session_state.nak_upgrade = False
             st.rerun()
-st.sidebar.write("Security: ON")
+
+st.sidebar.write("---")
 if st.sidebar.button("Tukar Nama / Umur"):
     if ADA_COOKIE:
         try:
@@ -736,18 +732,22 @@ if st.sidebar.button("Tukar Nama / Umur"):
     st.session_state.cookie_dibaca = True
     st.rerun()
 
-if st.session_state.nama_pengguna.lower() in ADMIN_KOD:
+# ===== MERAH - ADMIN JE NAMPAK =====
+if IS_ADMIN:
     st.sidebar.write("---")
+    st.sidebar.success("ADMIN - FREE - PREMIUM")
+    st.sidebar.write("---")
+    st.sidebar.subheader("🔒 ADMIN PANEL")
     st.sidebar.subheader("BUAT KOD BAYAR")
-    jenis_kod = st.sidebar.radio("Jenis Kod:", ["BIASA", "PREMIUM 👑"])
+    jenis_kod = st.sidebar.radio("Jenis Kod:", ["BIASA", "PREMIUM 👑"], key="admin_jenis_kod")
     jenis_pilih = "PREMIUM" if "PREMIUM" in jenis_kod else "BIASA"
     if jenis_pilih == "PREMIUM":
-        pilihan = st.sidebar.selectbox("Pilih Pakej Premium:", ["Seminggu (7 hari) - RM5", "Sebulan (30 hari) - RM10"])
+        pilihan = st.sidebar.selectbox("Pilih Pakej Premium:", ["Seminggu (7 hari) - RM5", "Sebulan (30 hari) - RM10"], key="admin_premium_pakej")
         hari_pilih = 7 if pilihan.startswith("Seminggu") else 30
     else:
-        pilihan = st.sidebar.selectbox("Pilih Pakej Biasa:", ["Seminggu (7 hari) - RM1", "2 Minggu (14 hari) - RM2", "3 Minggu (21 hari) - RM3"])
+        pilihan = st.sidebar.selectbox("Pilih Pakej Biasa:", ["Seminggu (7 hari) - RM1", "2 Minggu (14 hari) - RM2", "3 Minggu (21 hari) - RM3"], key="admin_biasa_pakej")
         hari_pilih = 7 if pilihan.startswith("Seminggu") else (14 if pilihan.startswith("2 Minggu") else 21)
-    if st.sidebar.button("Buat Kod Baru"):
+    if st.sidebar.button("Buat Kod Baru", key="admin_buat_kod"):
         kod_baru = buat_kod_baru(hari_pilih, jenis_pilih)
         st.sidebar.success("Kod Baru: " + kod_baru)
         st.sidebar.write("Pakej: " + jenis_pilih + " - " + str(hari_pilih) + " hari")
@@ -755,74 +755,78 @@ if st.session_state.nama_pengguna.lower() in ADMIN_KOD:
     semua_kod = load_kod()
     for k, v in list(semua_kod.items())[-20:]:
         st.sidebar.write(k + " | " + v.get("jenis","BIASA") + " | " + v.get("status", "") + " | " + str(v.get("hari", 14)) + " hari | " + v.get("used_by", "-"))
-
-st.sidebar.write("API CHECK")
-st.sidebar.write("Gemini Keys: " + str(len(GEMINI_KEYS)) + " | Groq Keys: " + str(len(GROQ_KEYS)))
-if not ADA_API:
-    st.sidebar.error("Gemini: TAK ADA")
-else:
-    if st.session_state.api_status == "BERSAMBUNG":
-        st.sidebar.success("Gemini: BERSAMBUNG")
-        st.sidebar.write(st.session_state.api_model)
-    elif st.session_state.api_status == "TAK BERSAMBUNG":
-        st.sidebar.error("Gemini: TAK BERSAMBUNG")
+    st.sidebar.write("---")
+    st.sidebar.write("API CHECK")
+    st.sidebar.write("Gemini Keys: " + str(len(GEMINI_KEYS)) + " | Groq Keys: " + str(len(GROQ_KEYS)))
+    if not ADA_API:
+        st.sidebar.error("Gemini: TAK ADA")
     else:
-        st.sidebar.warning("Gemini tengah check...")
-if ADA_GROQ:
-    st.sidebar.success("Groq Backup: ADA")
-else:
-    st.sidebar.warning("Groq Backup: TAK ADA")
-st.sidebar.success("Pelukis: Nano + Flux Free")
-st.sidebar.write("Mood: " + st.session_state.mood_hayden)
-st.sidebar.progress(st.session_state.mood_score / 100)
-st.sidebar.write("---")
-st.sidebar.write("AUTO UPGRADE HARIAN")
-if os.path.exists("last_upgrade.json"):
-    try:
-        with open("last_upgrade.json", "r") as f:
-            lu = json.load(f)
-        st.sidebar.write("Last Upgrade: " + lu.get("hari", "-"))
-        st.sidebar.write("Otak: " + str(lu.get("total_belajar", 0)) + " soalan")
-        st.sidebar.success("Auto-Upgrade: ON")
-    except:
-        pass
-else:
-    st.sidebar.write("Auto-Upgrade: ON - Hari ni pertama kali")
-st.sidebar.write("---")
-st.sidebar.write("GROUP STATUS")
-st.sidebar.write("Adam: " + status_orang("Adam"))
-st.sidebar.write("Acap: " + status_orang("Acap"))
-st.sidebar.write("Hayden: Online")
-st.sidebar.write("Hayden dah belajar: " + str(len(load_belajar())) + " soalan")
-mode = "AI Biasa"
-if not st.session_state.group_ok:
-    if st.sidebar.button("Group Chat"):
-        st.session_state.nak_group = True
-        st.rerun()
-    if st.session_state.nak_group:
-        locked, baki_lock = check_lock_group()
-        if locked:
-            st.sidebar.error("Group lock. Cuba lagi dalam " + str(baki_lock) + " saat.")
+        if st.session_state.api_status == "BERSAMBUNG":
+            st.sidebar.success("Gemini: BERSAMBUNG")
+            st.sidebar.write(st.session_state.api_model)
+        elif st.session_state.api_status == "TAK BERSAMBUNG":
+            st.sidebar.error("Gemini: TAK BERSAMBUNG")
         else:
-            kod = st.sidebar.text_input("Kod Group:", type="password")
-            if kod:
-                if cuci_input(kod) == GROUP_KOD:
-                    reset_gagal()
-                    st.session_state.group_ok = True
-                    st.session_state.nak_group = False
-                    st.rerun()
-                else:
-                    tambah_gagal()
-                    st.sidebar.error("Kod salah! 5 kali salah lock 5 minit.")
-        if st.sidebar.button("Batal"):
+            st.sidebar.warning("Gemini tengah check...")
+    if ADA_GROQ:
+        st.sidebar.success("Groq Backup: ADA")
+    else:
+        st.sidebar.warning("Groq Backup: TAK ADA")
+    st.sidebar.success("Pelukis: Nano + Flux Free")
+    st.sidebar.write("Mood: " + st.session_state.mood_hayden)
+    st.sidebar.progress(st.session_state.mood_score / 100)
+    st.sidebar.write("---")
+    st.sidebar.write("AUTO UPGRADE HARIAN")
+    if os.path.exists("last_upgrade.json"):
+        try:
+            with open("last_upgrade.json", "r") as f:
+                lu = json.load(f)
+            st.sidebar.write("Last Upgrade: " + lu.get("hari", "-"))
+            st.sidebar.write("Otak: " + str(lu.get("total_belajar", 0)) + " soalan")
+            st.sidebar.success("Auto-Upgrade: ON")
+        except:
+            pass
+    else:
+        st.sidebar.write("Auto-Upgrade: ON - Hari ni pertama kali")
+    st.sidebar.write("---")
+    st.sidebar.write("GROUP STATUS")
+    st.sidebar.write("Adam: " + status_orang("Adam"))
+    st.sidebar.write("Acap: " + status_orang("Acap"))
+    st.sidebar.write("Hayden: Online")
+    st.sidebar.write("Hayden dah belajar: " + str(len(load_belajar())) + " soalan")
+
+# GROUP CHAT - ADMIN JE BOLEH BUKA DARI SIDEBAR, USER BIASA TAK NAMPAK BUTTON TU
+mode = "AI Biasa"
+if IS_ADMIN:
+    if not st.session_state.group_ok:
+        if st.sidebar.button("Group Chat", key="admin_group_btn"):
+            st.session_state.nak_group = True
+            st.rerun()
+        if st.session_state.nak_group:
+            locked, baki_lock = check_lock_group()
+            if locked:
+                st.sidebar.error("Group lock. Cuba lagi dalam " + str(baki_lock) + " saat.")
+            else:
+                kod = st.sidebar.text_input("Kod Group:", type="password", key="admin_group_kod")
+                if kod:
+                    if cuci_input(kod) == GROUP_KOD:
+                        reset_gagal()
+                        st.session_state.group_ok = True
+                        st.session_state.nak_group = False
+                        st.rerun()
+                    else:
+                        tambah_gagal()
+                        st.sidebar.error("Kod salah! 5 kali salah lock 5 minit.")
+            if st.sidebar.button("Batal", key="admin_group_batal"):
+                st.session_state.nak_group = False
+                st.rerun()
+    else:
+        if st.sidebar.button("Tutup Group Chat", key="admin_tutup_group"):
+            st.session_state.group_ok = False
             st.session_state.nak_group = False
             st.rerun()
-else:
-    if st.sidebar.button("Tutup Group Chat"):
-        st.session_state.group_ok = False
-        st.session_state.nak_group = False
-        st.rerun()
-    mode = st.sidebar.radio("Masuk mana?", ["Group Chat", "AI Biasa"])
+        mode = st.sidebar.radio("Masuk mana?", ["Group Chat", "AI Biasa"], key="admin_mode_radio")
+
 st.sidebar.write("---")
 if mode == "AI Biasa":
     st.sidebar.write("TOPIK BIASA KAU")
@@ -912,7 +916,6 @@ def ubah_mood(e):
     if e == "maaf_user":
         st.session_state.mood_hayden = "gembira"
         st.session_state.mood_score = 100
-# 2. PROMPT IKUT MODE
 def dapat_prompt_mode():
     m = st.session_state.get("mode_hayden", "Biasa")
     if not st.session_state.get("is_premium", False):
@@ -928,7 +931,6 @@ def dapat_prompt_mode():
     if "Cikgu" in m:
         return "Kau Hayden mode CIKGU. Ajar macam cikgu baik, sabar, terangkan slow-slow, bagi contoh, tanya balik 'faham tak?' "
     return "Jawab Melayu rojak mesra, pendek. "
-# 3. KESAN HOMEWORK KE TAK
 def kesan_homework(q):
     if not st.session_state.get("is_premium", False):
         return False
@@ -969,7 +971,6 @@ def buat_prompt(q, mode_chat):
     base += "Bezakan jenis soalan: berapa=jumlah, kenapa=sebab, siapa=orang, bila=masa, mana=tempat, macam mana=cara, apa=benda. "
     base += "Kalau TANYA siapa cipta kau, jawab: Aku dicipta oleh bos aku, Adam. Assistant dia Acap. "
     base += "Kalau TAK TANYA, JANGAN sebut nama dorang. "
-    # Homework prompt khas
     if kesan_homework(q) and st.session_state.get("is_premium", False):
         base += "INI HOMEWORK MODE PREMIUM. Jangan bagi jawapan terus je. Ajar STEP BY STEP: 1. Apa soalan nak, 2. Cara fikir, 3. Jalan kira / isi, 4. Jawapan akhir, 5. Tanya 'faham tak? Nak aku terangkan lagi?'. Kalau karangan, bagi pendahuluan + isi 3 perenggan + penutup, ayat senang faham, boleh terus salin. Kalau matematik, tunjuk setiap langkah kira, jangan lompat. "
     else:
@@ -1027,7 +1028,6 @@ def tanya_api(q, mode_chat):
     st.session_state.api_status = "TAK BERSAMBUNG"
     return None, ""
 
-# PELUKIS - NANO + FLUX
 def bina_prompt_gambar(prompt_asal):
     p_bersih = prompt_asal.replace("version", "").replace("versi", "")
     return (
@@ -1215,20 +1215,7 @@ else:
     if st.session_state.topik_biasa:
         st.write("Topik: " + st.session_state.topik_biasa)
     st.write("👑 PREMIUM - Soalan UNLIMITED" if st.session_state.is_premium else "Baki soalan kau hari ni: " + str(baki) + " / 150")
-    # Button cepat untuk Premium
-    if st.session_state.is_premium:
-        c1, c2, c3 = st.columns(3)
-        if c1.button("📚 Homework Mode: " + ("ON" if st.session_state.homework_on else "OFF")):
-            st.session_state.homework_on = not st.session_state.homework_on
-            st.rerun()
-        if c2.button("🎭 Mode: " + st.session_state.mode_hayden):
-            st.rerun()
-        if c3.button("🧠 Aku Ingat Kau"):
-            memx = load_memory().get(st.session_state.nama_pengguna.lower().strip(), {})
-            if memx.get("chat"):
-                st.info("Aku ingat kau borak pasal: " + ", ".join(memx.get("topik_lama", [])[-3:]))
-            else:
-                st.info("Belum ada memory lagi, borak dulu dengan aku, esok aku ingat.")
+    # DAH TAK ADA BUTTON HIJAU KAT TENGAH - SEMUA DAH PINDAH SIDEBAR
     for idx, m in enumerate(st.session_state.chat_biasa):
         with st.chat_message(m["role"]):
             if m["text"].startswith("[GAMBAR]"):
