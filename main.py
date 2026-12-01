@@ -9,7 +9,8 @@ except:
 st.set_page_config(page_title="Hayden AI", initial_sidebar_state="expanded")
 FAIL_USERS="name_and_age_user.json"; FAIL_LOCK="lock_group.json"; FAIL_KOD="kod.json"; FAIL_MEMORY="memory.json"
 cookie_mgr = CookieManager() if ADA_COOKIE else None
-ADMIN_KOD={"adam":"A","acap":"B"}
+# ===== KOD KHAS ADMIN - HANYA ADMIN TAU, JANGAN TUNJUK KAT UI =====
+ADMIN_KOD={"adam":"170511","acap":"170511"}
 def load_kod():
     if not os.path.exists(FAIL_KOD): return {}
     try:
@@ -38,6 +39,8 @@ def get_jenis_user(nama):
     return "BIASA"
 def guna_kod(kod_input,nama):
     kod_input=kod_input.strip().upper(); semua=load_kod()
+    # Kalau user biasa try guna kod admin, block terus - tapi jangan tulis kod tu kat sini untuk user nampak
+    if kod_input in ADMIN_KOD.values(): return False,"Kod tu kod khas ADMIN je, user biasa tak boleh guna.","BIASA"
     if kod_input not in semua: return False,"Kod ni tak wujud. Check balik huruf dia.","BIASA"
     info=semua[kod_input]
     if info.get("status")=="DAH GUNA": return False,"Kod ni DAH TERBAKAR! Dah digunakan oleh "+info.get("used_by","")+". Beli kod baru.","BIASA"
@@ -173,38 +176,38 @@ if not st.session_state.profile_done:
     st.write("**PREMIUM 👑:** RM5 Seminggu / RM10 Sebulan - KHUSUS Gemini 2 + Cloudflare + Ingat Kau + Auto Mode")
     st.write("---"); st.write("**Isi sekali je, lepas ni buka app terus masuk.** Kalau kod kau dah habis, baru isi balik kod baru.")
     st.write("### 1️⃣ Nama Kau")
-    nama_in=st.text_input("Nama:",value=st.session_state.login_nama,placeholder="Contoh: Ali - Taip Adam lepas tu tekan Enter",key="input_nama_baru")
+    nama_in=st.text_input("Nama:",value=st.session_state.login_nama,placeholder="Contoh: Ali",key="input_nama_baru")
     st.write("### 2️⃣ Umur Kau")
     umur_in=st.number_input("Umur:",min_value=0,max_value=100,step=1,value=int(st.session_state.login_umur) if st.session_state.login_umur else 0,key="input_umur_baru")
-    # FIX - 1 KOTAK JE, DISABLED KALAU ADMIN
-    is_admin_nama = nama_in.strip().lower() in ADMIN_KOD
     st.write("### 3️⃣ Kod Pembayaran")
+    is_admin_nama = nama_in.strip().lower() in ADMIN_KOD
     if is_admin_nama:
-        st.success("👑 ADMIN dikesan - " + nama_in.strip() + " - FREE! Kotak bawah dah gelap, tak payah isi.")
+        st.info("👑 ADMIN dikesan - " + nama_in.strip() + " - Isi Kod Khas Admin kat bawah ni.")
+        # ADMIN - PASSWORD, SEMBUNYI, JANGAN TUNJUK KOD
+        kod_in = st.text_input("Kod Khas Admin:", value="", placeholder="Kod Khas Admin", type="password", key="input_kod_ADMIN")
     else:
         st.write("User baru - isi kod kat sini. Kalau dah pernah aktif, biar kosong, tekan Mula Borak terus.")
         if nama_in.strip():
             aktif_check,baki_check=check_user_aktif(nama_in.strip())
             if aktif_check: st.success("✅ "+nama_in.strip()+" dah aktif lagi "+str(baki_check)+" hari. Tak payah isi kod, tekan Mula Borak terus.")
             else: st.info("Kod baru? Isi kat bawah ni. Contoh: HAYDEN-A1B2 atau PREMIUM-A1B2")
-    # SATU KOTAK SAHAJA - INI FIX DIA
-    kod_in = st.text_input("Kod Pembayaran:", value="ADMIN FREE - TAK PAYAH KOD" if is_admin_nama else "", placeholder="HAYDEN-A1B2 / PREMIUM-A1B2", disabled=is_admin_nama, key="input_kod_SATU_JE")
-    if is_admin_nama:
-        kod_bersih = ""
-    else:
-        kod_bersih = cuci_input(kod_in).strip().upper()
+        kod_in = st.text_input("Kod Pembayaran:", value="", placeholder="HAYDEN-A1B2 / PREMIUM-A1B2", key="input_kod_BIASA")
+    kod_bersih = cuci_input(kod_in).strip().upper()
     st.write("---")
     if st.button("Mula Borak 🚀",key="btn_mula_borak_baru",use_container_width=True):
         nama_bersih=cuci_input(nama_in).strip()
-        if nama_bersih.lower() in ADMIN_KOD:
-            kod_bersih = ""
         err=nama_pelik_ke(nama_bersih)
         if err: st.error(err)
         elif umur_in<=0: st.error("Umur kena isi betul")
         elif umur_in<13: st.error("Kena 13 ke atas baru boleh borak.")
         else:
+            # ===== ADMIN - KOD KHAS, CHECK DALAM CODE JE, TAK TUNJUK KAT UI =====
             if nama_bersih.lower() in ADMIN_KOD:
-                st.session_state.nama_pengguna=nama_bersih; st.session_state.umur_pengguna=int(umur_in); st.session_state.is_premium=True; save_user(nama_bersih,int(umur_in)); st.session_state.profile_done=True; st.session_state.cookie_dibaca=True; simpan_cookie(nama_bersih,int(umur_in),365,"PREMIUM"); st.success("Selamat datang bos! ADMIN FREE, lepas ni tak payah isi lagi dah."); time.sleep(0.5); st.rerun()
+                kod_admin_betul = ADMIN_KOD[nama_bersih.lower()]
+                if kod_bersih != kod_admin_betul:
+                    st.error("Kod Khas Admin salah!")
+                else:
+                    st.session_state.nama_pengguna=nama_bersih; st.session_state.umur_pengguna=int(umur_in); st.session_state.is_premium=True; save_user(nama_bersih,int(umur_in)); st.session_state.profile_done=True; st.session_state.cookie_dibaca=True; simpan_cookie(nama_bersih,int(umur_in),365,"PREMIUM"); st.success("Selamat datang bos! Kod Admin betul. Lepas ni tak payah isi lagi dah."); time.sleep(0.5); st.rerun()
             else:
                 aktif,baki_hari=check_user_aktif(nama_bersih)
                 if aktif:
