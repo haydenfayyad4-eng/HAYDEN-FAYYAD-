@@ -652,7 +652,7 @@ if ADA_GROQ:
     st.sidebar.success("Groq Backup: ADA")
 else:
     st.sidebar.warning("Groq Backup: TAK ADA")
-st.sidebar.success("Pelukis: Nano + Flux Free")
+st.sidebar.success("Pelukis: Nano Sahaja")
 st.sidebar.write("Mood: " + st.session_state.mood_hayden)
 st.sidebar.progress(st.session_state.mood_score / 100)
 st.sidebar.write("---")
@@ -860,26 +860,21 @@ def tanya_api(q, mode_chat):
     st.session_state.api_status = "TAK BERSAMBUNG"
     return None, ""
 
-# PELUKIS DAH FIX - POSTER JADI POSTER, BUKAN MUKA
-def bina_prompt_poster(prompt_asal):
-    p = prompt_asal.lower()
-    if "poster" in p or "banner" in p:
-        return (
-            "Professional app poster design, NOT a portrait, NOT a close-up face. "
-            "Full poster layout, vertical 9:16 poster. "
-            "Title text 'HAYDEN AI' big and bold at top center. "
-            "Two side-by-side panels: LEFT panel blue theme labelled 'BIASA', RIGHT panel blue and purple gradient theme labelled 'PREMIUM'. "
-            "Modern AI robot mascot, app icons, clean background, no realistic girl face, no woman face, no human portrait. "
-            "Poster design, graphic design, typography, high quality. User request: " + prompt_asal
-        )
+# PELUKIS BARU - NANO SAHAJA, FLUX DAH BUANG
+def bina_prompt_gambar(prompt_asal):
+    p_bersih = prompt_asal.replace("version", "").replace("versi", "")
     return (
-        "Illustration, NOT a realistic girl portrait, NOT a close-up face. "
-        "Creative illustration, graphic design style. User request: " + prompt_asal
+        "Single object only, centered, on plain background. "
+        "NO person, NO girl, NO woman, NO man, NO face, NO eyes, NO human, NO portrait. "
+        "Only draw the exact object requested. "
+        "If user asks for poster, make poster graphic design, no human face. "
+        "If user asks for rubik, draw ONLY a colorful Rubik's cube, nothing else. "
+        "Photorealistic, clean, simple. User request: " + p_bersih
     )
 def buat_gambar_nano(prompt_gambar):
     if not ADA_API:
         return None
-    prompt_baru = bina_prompt_poster(prompt_gambar)
+    prompt_baru = bina_prompt_gambar(prompt_gambar)
     for key in GEMINI_KEYS:
         try:
             url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent?key=" + key
@@ -899,41 +894,20 @@ def buat_gambar_nano(prompt_gambar):
             continue
     return None
 def buat_gambar_flux(prompt_gambar):
-    try:
-        prompt_baru = bina_prompt_poster(prompt_gambar)
-        teks = urllib.parse.quote(prompt_baru)
-        url = "https://image.pollinations.ai/prompt/" + teks + "?width=768&height=1152&model=flux&nologo=true&safe=true"
-        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-        with urllib.request.urlopen(req, timeout=60) as res:
-            img_bytes = res.read()
-            nama_fail = "flux_" + str(random.randint(1, 999999)) + ".png"
-            with open(nama_fail, "wb") as f:
-                f.write(img_bytes)
-            return nama_fail
-    except:
-        return None
+    return None
 def tunjuk_gambar(prompt_gambar, key_unik):
     if key_unik in st.session_state.gambar_backup:
         st.image(st.session_state.gambar_backup[key_unik], caption="Hayden AI lukis")
     else:
-        st.write("Pilih pelukis:")
-        c1, c2 = st.columns(2)
-        if c1.button("Laju - Nano", key="nano_" + key_unik):
+        st.write("Pelukis: Nano sahaja (Flux dah buang, asyik lukis muka)")
+        if st.button("🎨 Lukis Dengan Nano", key="nano_" + key_unik):
             with st.spinner("Nano tengah lukis... 5-8 saat..."):
                 fail = buat_gambar_nano(prompt_gambar)
                 if fail:
                     st.session_state.gambar_backup[key_unik] = fail
                     st.rerun()
                 else:
-                    st.error("Nano busy, try Flux.")
-        if c2.button("Cantik - Flux Free", key="flux_" + key_unik):
-            with st.spinner("Flux tengah lukis... 10-20 saat..."):
-                fail = buat_gambar_flux(prompt_gambar)
-                if fail:
-                    st.session_state.gambar_backup[key_unik] = fail
-                    st.rerun()
-                else:
-                    st.error("Flux busy. Tekan Nano je.")
+                    st.error("Nano busy, try lagi sekali.")
 def kira(q):
     cari = re.search(r'(\d+)\s*([\+\-\*\/x])\s*(\d+)', q)
     if not cari:
