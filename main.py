@@ -368,8 +368,8 @@ if ADA_COOKIE and not st.session_state.profile_done and not st.session_state.coo
 
 if not st.session_state.profile_done:
     st.subheader("Hai, aku Hayden AI")
-    st.write("**BIASA:** Biru Cerah - RM1 Seminggu / RM2 2 Minggu / RM3 3 Minggu")
-    st.write("**PREMIUM 👑:** Biru Cerah + Purple Cerah - RM5 Seminggu / RM10 Sebulan - Unlimited + 7 API Free + Ingat Kau + Auto Mode + Homework Auto")
+    st.write("**BIASA:** Biru Cerah - RM1 Seminggu / RM2 2 Minggu / RM3 3 Minggu - Gemini 1 + Groq + OpenRouter")
+    st.write("**PREMIUM 👑:** Biru Cerah + Purple Cerah - RM5 Seminggu / RM10 Sebulan - KHUSUS Gemini 2 + Cloudflare + Semua API + Ingat Kau + Auto Mode")
     st.write("Cara masuk: Tulis nama + kod sekali.")
     st.write("Biasa: Ali HAYDEN-A1B2 | Premium: Ali PREMIUM-A1B2")
     nama_kod_in = st.text_input("Nama + Kod:", placeholder="Contoh: Ali HAYDEN-A1B2")
@@ -449,23 +449,26 @@ IS_ADMIN = st.session_state.nama_pengguna.lower().strip() in ADMIN_KOD
 
 if st.session_state.is_premium:
     if st.session_state.auto_mode_on:
-        st.caption("👑 PREMIUM | Auto Mode: " + st.session_state.mode_auto_sekarang + " 🤖 | API: " + st.session_state.last_api_pakai + " | Kau: " + st.session_state.nama_pengguna)
+        st.caption("👑 PREMIUM | KHUSUS Gemini 2 + Cloudflare | Auto Mode: " + st.session_state.mode_auto_sekarang + " 🤖 | API: " + st.session_state.last_api_pakai + " | Kau: " + st.session_state.nama_pengguna)
     else:
-        st.caption("👑 PREMIUM | Mode Manual: " + st.session_state.mode_hayden + " | Kau: " + st.session_state.nama_pengguna)
+        st.caption("👑 PREMIUM | KHUSUS Gemini 2 + Cloudflare | Mode: " + st.session_state.mode_hayden + " | Kau: " + st.session_state.nama_pengguna)
 else:
-    st.caption("BIASA | Kau: " + st.session_state.nama_pengguna)
+    st.caption("BIASA | Gemini 1 + Groq | Kau: " + st.session_state.nama_pengguna)
 
-# ===== SEMUA API KEY - BACA DARI SECRETS JE, JANGAN LETAK DALAM MAIN KOD =====
-GEMINI_KEYS = []
+# ===== KHUSUS PREMIUM - GEMINI 2 + CLOUDFLARE =====
+# GEMINI_API_KEY = Gemini 1 - untuk BIASA
+# GEMINI_API_KEY2 = Gemini 2 - KHUSUS PREMIUM JE
+# CLOUDFLARE = KHUSUS PREMIUM JE
+GEMINI_KEY_BIASA = ""
+GEMINI_KEY_PREMIUM = ""
 GROQ_KEYS = []
 OPENROUTER_KEYS = []
 MISTRAL_KEYS = []
 SAMBANOVA_KEYS = []
 try:
-    for k in ["GEMINI_API_KEY", "GEMINI_API_KEY2", "GEMINI_API_KEY3"]:
-        v = str(st.secrets.get(k, "")).strip()
-        if len(v) > 20:
-            GEMINI_KEYS.append(v)
+    GEMINI_KEY_BIASA = str(st.secrets.get("GEMINI_API_KEY", "")).strip()
+    GEMINI_KEY_PREMIUM = str(st.secrets.get("GEMINI_API_KEY2", "")).strip()
+    GEMINI_KEY_3 = str(st.secrets.get("GEMINI_API_KEY3", "")).strip()
     for k in ["GROQ_API_KEY", "GROQ_API_KEY2", "GROQ_API_KEY3"]:
         v = str(st.secrets.get(k, "")).strip()
         if len(v) > 10:
@@ -483,7 +486,6 @@ try:
         if len(v) > 10:
             SAMBANOVA_KEYS.append(v)
     COHERE_KEY = str(st.secrets.get("COHERE_API_KEY", "")).strip()
-    # NI BAHAGIAN CLOUDFLARE - DIA BACA DARI SECRETS, TAK PAYAH TAMBAH APA-APA LAGI KAT MAIN KOD
     CF_ACCOUNT = str(st.secrets.get("CLOUDFLARE_ACCOUNT_ID", "")).strip()
     CF_TOKEN = str(st.secrets.get("CLOUDFLARE_API_TOKEN", "")).strip()
     if "GROUP_KOD" in st.secrets:
@@ -495,6 +497,28 @@ except:
     COHERE_KEY = ""
     CF_ACCOUNT = ""
     CF_TOKEN = ""
+    GEMINI_KEY_3 = ""
+
+# Senarai key ikut jenis user - NI KUNCI KHUSUSKAN
+def dapat_gemini_keys_untuk_user():
+    if st.session_state.get("is_premium", False):
+        # PREMIUM: Gemini 2 dulu, baru Gemini 1, baru Gemini 3
+        senarai = []
+        if len(GEMINI_KEY_PREMIUM) > 20:
+            senarai.append(GEMINI_KEY_PREMIUM)
+        if len(GEMINI_KEY_BIASA) > 20:
+            senarai.append(GEMINI_KEY_BIASA)
+        if len(GEMINI_KEY_3) > 20:
+            senarai.append(GEMINI_KEY_3)
+        return senarai
+    else:
+        # BIASA: Gemini 1 je, TAK DAPAT Gemini 2
+        senarai = []
+        if len(GEMINI_KEY_BIASA) > 20:
+            senarai.append(GEMINI_KEY_BIASA)
+        return senarai
+
+GEMINI_KEYS = dapat_gemini_keys_untuk_user()
 GEMINI_KEY = GEMINI_KEYS[0] if GEMINI_KEYS else ""
 GROQ_KEY = GROQ_KEYS[0] if GROQ_KEYS else ""
 ADA_API = len(GEMINI_KEYS) > 0
@@ -503,7 +527,8 @@ ADA_OPENROUTER = len(OPENROUTER_KEYS) > 0
 ADA_MISTRAL = len(MISTRAL_KEYS) > 0
 ADA_SAMBANOVA = len(SAMBANOVA_KEYS) > 0
 ADA_COHERE = len(COHERE_KEY) > 10
-ADA_CF = len(CF_ACCOUNT) > 5 and len(CF_TOKEN) > 10
+# CLOUDFLARE KHUSUS PREMIUM JE - BIASA TAK DAPAT WALAUPUN KEY ADA
+ADA_CF = st.session_state.get("is_premium", False) and len(CF_ACCOUNT) > 5 and len(CF_TOKEN) > 10
 if "api_key_index" not in st.session_state:
     st.session_state.api_key_index = 0
 
@@ -696,6 +721,10 @@ st.sidebar.write("Umur: " + str(st.session_state.umur_pengguna))
 
 if st.session_state.is_premium:
     st.sidebar.write("---")
+    st.sidebar.subheader("👑 PREMIUM KHUSUS")
+    st.sidebar.success("Gemini 2 + Cloudflare - KHUSUS KAU")
+    st.sidebar.write("API sekarang: " + st.session_state.last_api_pakai)
+    st.sidebar.write("---")
     st.sidebar.subheader("🤖 AUTO MODE HAYDEN")
     auto_baru = st.sidebar.toggle("Auto Tukar Mode Ikut Soalan", value=st.session_state.auto_mode_on, key="auto_mode_toggle")
     if auto_baru != st.session_state.auto_mode_on:
@@ -743,14 +772,13 @@ else:
     st.sidebar.write("Bayar: Aktif lagi " + str(baki_hari2) + " hari")
     st.sidebar.write("---")
     st.sidebar.subheader("🚀 UPGRADE TO PREMIUM")
-    st.sidebar.write("Biasa 150 soalan je sehari. Premium UNLIMITED!")
+    st.sidebar.write("Biasa pakai Gemini 1 je. Premium dapat Gemini 2 + Cloudflare!")
+    st.sidebar.write("✅ KHUSUS Gemini 2 - Lagi pandai")
+    st.sidebar.write("✅ KHUSUS Cloudflare - 10,000 sehari")
     st.sidebar.write("✅ Soalan Unlimited")
-    st.sidebar.write("✅ 7 API Free - Tak Habis-Habis")
     st.sidebar.write("✅ Ingat Kau - Hayden ingat borak lepas")
     st.sidebar.write("✅ Auto Mode - Tukar sendiri ikut soalan")
     st.sidebar.write("✅ Homework Mode - Jawab step by step")
-    st.sidebar.write("✅ Lukis gambar unlimited")
-    st.sidebar.write("✅ Background Biru Cerah + Purple Cerah")
     st.sidebar.write("RM5 Seminggu | RM10 Sebulan")
     if st.sidebar.button("⬆️ Upgrade Sekarang"):
         st.session_state.nak_upgrade = True
@@ -798,15 +826,17 @@ if IS_ADMIN:
     for k, v in list(semua_kod.items())[-20:]:
         st.sidebar.write(k + " | " + v.get("jenis","BIASA") + " | " + v.get("status", "") + " | " + str(v.get("hari", 14)) + " hari | " + v.get("used_by", "-"))
     st.sidebar.write("---")
-    st.sidebar.write("7 API FREE CHECK")
-    st.sidebar.write("Gemini: " + str(len(GEMINI_KEYS)) + " key | " + st.session_state.api_status)
-    st.sidebar.write("Groq: " + str(len(GROQ_KEYS)) + " key | " + ("ADA" if ADA_GROQ else "TAK ADA"))
-    st.sidebar.write("OpenRouter: " + str(len(OPENROUTER_KEYS)) + " key | " + ("ADA" if ADA_OPENROUTER else "TAK ADA"))
-    st.sidebar.write("Mistral: " + str(len(MISTRAL_KEYS)) + " key | " + ("ADA" if ADA_MISTRAL else "TAK ADA"))
-    st.sidebar.write("SambaNova: " + str(len(SAMBANOVA_KEYS)) + " key | " + ("ADA" if ADA_SAMBANOVA else "TAK ADA"))
-    st.sidebar.write("Cloudflare: " + ("ADA" if ADA_CF else "TAK ADA"))
+    st.sidebar.write("API CHECK - KHUSUS PREMIUM")
+    st.sidebar.write("Gemini 1 (Biasa): " + ("ADA" if len(GEMINI_KEY_BIASA) > 20 else "TAK ADA"))
+    st.sidebar.write("Gemini 2 (Premium): " + ("ADA" if len(GEMINI_KEY_PREMIUM) > 20 else "TAK ADA"))
+    st.sidebar.write("Cloudflare (Premium): " + ("ADA" if len(CF_ACCOUNT) > 5 and len(CF_TOKEN) > 10 else "TAK ADA"))
+    st.sidebar.write("Groq: " + str(len(GROQ_KEYS)) + " key")
+    st.sidebar.write("OpenRouter: " + str(len(OPENROUTER_KEYS)) + " key")
+    st.sidebar.write("Mistral: " + str(len(MISTRAL_KEYS)) + " key")
+    st.sidebar.write("SambaNova: " + str(len(SAMBANOVA_KEYS)) + " key")
     st.sidebar.write("Cohere: " + ("ADA" if ADA_COHERE else "TAK ADA"))
     st.sidebar.write("Last API pakai: " + st.session_state.last_api_pakai)
+    st.sidebar.write("User ni Premium? " + str(st.session_state.is_premium))
     st.sidebar.success("Pelukis: Nano + Flux Free")
     st.sidebar.write("Mood: " + st.session_state.mood_hayden)
     st.sidebar.progress(st.session_state.mood_score / 100)
@@ -1013,9 +1043,11 @@ def buat_prompt(q, mode_chat):
     umur_u = st.session_state.umur_pengguna
     intro = "Pengguna bernama " + nama_u + ", umur " + str(umur_u) + " tahun. "
     if st.session_state.is_premium:
-        intro += "Ini pengguna PREMIUM VIP, layan dia lagi best, jawapan lagi panjang dan pandai. "
+        intro += "Ini pengguna PREMIUM VIP, layan dia lagi best, jawapan lagi panjang dan pandai. Kau guna enjin KHUSUS Gemini 2 + Cloudflare untuk Premium. "
         intro += dapat_memory_text(nama_u)
         intro += "Mode kau sekarang: " + dapat_mode_sekarang() + ". Ikut mode tu betul-betul. "
+    else:
+        intro += "Ini pengguna BIASA, guna Gemini 1 je, jawab pendek sikit. "
     if mode_chat == "group":
         tg = load_topik_group()
         topik = tg.get("topik", "")
@@ -1112,6 +1144,9 @@ def tanya_sambanova(q, mode_chat):
     return None
 
 def tanya_cloudflare(q, mode_chat):
+    # KHUSUS PREMIUM JE - BIASA TERUS RETURN NONE
+    if not st.session_state.get("is_premium", False):
+        return None
     if not ADA_CF:
         return None
     try:
@@ -1122,7 +1157,7 @@ def tanya_cloudflare(q, mode_chat):
             data = json.loads(res.read().decode("utf-8"))
             txt = data.get("result", {}).get("response", "")
             if txt and len(txt) > 5:
-                st.session_state.last_api_pakai = "Cloudflare"
+                st.session_state.last_api_pakai = "Cloudflare (Premium)"
                 return txt
     except:
         pass
@@ -1146,6 +1181,8 @@ def tanya_cohere(q, mode_chat):
     return None
 
 def tanya_api(q, mode_chat):
+    is_prem = st.session_state.get("is_premium", False)
+    # 1. GEMINI - Premium dapat Gemini 2 dulu, Biasa dapat Gemini 1 je
     if ADA_API:
         dah = load_model_ok()
         for key in GEMINI_KEYS:
@@ -1170,25 +1207,32 @@ def tanya_api(q, mode_chat):
                             save_model_ok(gm)
                             st.session_state.api_status = "BERSAMBUNG"
                             st.session_state.api_model = gm
-                            st.session_state.last_api_pakai = "Gemini"
+                            st.session_state.last_api_pakai = "Gemini 2 (Premium)" if is_prem else "Gemini 1 (Biasa)"
                             return txt, gm
                 except:
                     continue
+    # 2. KHUSUS PREMIUM - CLOUDFLARE TERUS LEPAS GEMINI 2
+    if is_prem:
+        j = tanya_cloudflare(q, mode_chat)
+        if j:
+            return j, "Cloudflare"
+    # 3. GROQ - Semua dapat
     j = tanya_groq(q, mode_chat)
     if j:
         return j, "Groq"
+    # 4. OPENROUTER
     j = tanya_openrouter(q, mode_chat)
     if j:
         return j, "OpenRouter"
+    # 5. MISTRAL
     j = tanya_mistral(q, mode_chat)
     if j:
         return j, "Mistral"
+    # 6. SAMBANOVA
     j = tanya_sambanova(q, mode_chat)
     if j:
         return j, "SambaNova"
-    j = tanya_cloudflare(q, mode_chat)
-    if j:
-        return j, "Cloudflare"
+    # 7. COHERE
     j = tanya_cohere(q, mode_chat)
     if j:
         return j, "Cohere"
@@ -1210,6 +1254,7 @@ def buat_gambar_nano(prompt_gambar):
     if not ADA_API:
         return None
     prompt_baru = bina_prompt_gambar(prompt_gambar)
+    # Lukis gambar pun ikut Premium - Premium guna Gemini 2, Biasa guna Gemini 1
     for key in GEMINI_KEYS:
         try:
             url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent?key=" + key
@@ -1329,7 +1374,7 @@ def hayden_reply(q_raw, nama, mode_chat="biasa"):
         pekerja_belajar(q, j, random.randint(1,1000000), mode_chat)
         simpan_memory(nama, q, j, st.session_state.topik_biasa if mode_chat != "group" else "")
         return j
-    return "Semua 7 API dah habis. Cuba lagi esok, atau admin tambah key baru."
+    return "Semua API dah habis. Cuba lagi esok, atau admin tambah key baru."
 if mode == "Group Chat":
     st.subheader("Group Chat - Adam dan Acap je")
     if st.session_state.nama == "":
@@ -1386,7 +1431,7 @@ else:
         st.stop()
     if st.session_state.topik_biasa:
         st.write("Topik: " + st.session_state.topik_biasa)
-    st.write("👑 PREMIUM - Soalan UNLIMITED" if st.session_state.is_premium else "Baki soalan kau hari ni: " + str(baki) + " / 150")
+    st.write("👑 PREMIUM - KHUSUS Gemini 2 + Cloudflare - UNLIMITED" if st.session_state.is_premium else "Baki soalan kau hari ni: " + str(baki) + " / 150")
     for idx, m in enumerate(st.session_state.chat_biasa):
         with st.chat_message(m["role"]):
             if m["text"].startswith("[GAMBAR]"):
