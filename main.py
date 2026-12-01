@@ -298,7 +298,6 @@ if "mode_auto_sekarang" not in st.session_state:
     st.session_state.mode_auto_sekarang = "Biasa"
 if "last_api_pakai" not in st.session_state:
     st.session_state.last_api_pakai = ""
-# ===== CHESS STATE - PREMIUM JE =====
 if "chess_board" not in st.session_state:
     st.session_state.chess_board = None
 if "chess_selected" not in st.session_state:
@@ -312,7 +311,13 @@ if "chess_game_over" not in st.session_state:
 if "chess_mode" not in st.session_state:
     st.session_state.chess_mode = False
 if "chess_msg" not in st.session_state:
-    st.session_state.chess_msg = "Kau putih, jalan dulu. Tekan buah kau, lepas tu tekan kotak nak pergi."
+    st.session_state.chess_msg = "Kau putih, jalan dulu."
+if "chess_castling" not in st.session_state:
+    st.session_state.chess_castling = {"K": True, "Q": True, "k": True, "q": True}
+if "chess_enpassant" not in st.session_state:
+    st.session_state.chess_enpassant = None
+if "chess_level" not in st.session_state:
+    st.session_state.chess_level = "Susah 🔥"
 
 if st.session_state.get("is_premium", False):
     st.markdown("""<style>
@@ -384,7 +389,7 @@ if ADA_COOKIE and not st.session_state.profile_done and not st.session_state.coo
 if not st.session_state.profile_done:
     st.subheader("Hai, aku Hayden AI")
     st.write("**BIASA:** Biru Cerah - RM1 Seminggu / RM2 2 Minggu / RM3 3 Minggu - Gemini 1 + Groq")
-    st.write("**PREMIUM 👑:** Biru Cerah + Purple Cerah - RM5 Seminggu / RM10 Sebulan - KHUSUS Gemini 2 + Cloudflare + Chess lawan Hayden + Ingat Kau + Auto Mode")
+    st.write("**PREMIUM 👑:** Biru Cerah + Purple Cerah - RM5 Seminggu / RM10 Sebulan - KHUSUS Gemini 2 + Cloudflare + Chess Bot Betul + Ingat Kau + Auto Mode")
     st.write("Cara masuk: Tulis nama + kod sekali.")
     st.write("Biasa: Ali HAYDEN-A1B2 | Premium: Ali PREMIUM-A1B2")
     nama_kod_in = st.text_input("Nama + Kod:", placeholder="Contoh: Ali HAYDEN-A1B2")
@@ -463,14 +468,10 @@ if st.session_state.nama_pengguna.lower() not in ADMIN_KOD:
 IS_ADMIN = st.session_state.nama_pengguna.lower().strip() in ADMIN_KOD
 
 if st.session_state.is_premium:
-    if st.session_state.auto_mode_on:
-        st.caption("👑 PREMIUM | KHUSUS Gemini 2 + Cloudflare + Chess ♟️ | Auto: " + st.session_state.mode_auto_sekarang + " | API: " + st.session_state.last_api_pakai + " | Kau: " + st.session_state.nama_pengguna)
-    else:
-        st.caption("👑 PREMIUM | KHUSUS Gemini 2 + Cloudflare + Chess ♟️ | Mode: " + st.session_state.mode_hayden + " | Kau: " + st.session_state.nama_pengguna)
+    st.caption("👑 PREMIUM | KHUSUS Gemini 2 + Cloudflare + Chess Bot ♟️ | Kau: " + st.session_state.nama_pengguna)
 else:
     st.caption("BIASA | Gemini 1 + Groq | Kau: " + st.session_state.nama_pengguna)
 
-# ===== KHUSUS PREMIUM - GEMINI 2 + CLOUDFLARE =====
 GEMINI_KEY_BIASA = ""
 GEMINI_KEY_PREMIUM = ""
 GROQ_KEYS = []
@@ -537,12 +538,36 @@ ADA_MISTRAL = len(MISTRAL_KEYS) > 0
 ADA_SAMBANOVA = len(SAMBANOVA_KEYS) > 0
 ADA_COHERE = len(COHERE_KEY) > 10
 ADA_CF = st.session_state.get("is_premium", False) and len(CF_ACCOUNT) > 5 and len(CF_TOKEN) > 10
-if "api_key_index" not in st.session_state:
-    st.session_state.api_key_index = 0
 
-# ===== CHESS ENGINE - SIMPLE TAPI BETUL =====
+# ===== CHESS BOT BETUL - MINIMAX + CHECK + CASTLING + EN PASSANT =====
 PIECE_EMOJI = {"K": "♔", "Q": "♕", "R": "♖", "B": "♗", "N": "♘", "P": "♙", "k": "♚", "q": "♛", "r": "♜", "b": "♝", "n": "♞", "p": "♟", "": " "}
-PIECE_VALUE = {"p": 1, "n": 3, "b": 3, "r": 5, "q": 9, "k": 100, "P": 1, "N": 3, "B": 3, "R": 5, "Q": 9, "K": 100}
+VAL = {"p": 100, "n": 320, "b": 330, "r": 500, "q": 900, "k": 20000, "P": 100, "N": 320, "B": 330, "R": 500, "Q": 900, "K": 20000}
+# Piece-square table untuk pawn, knight, bishop, rook, queen, king - bagi bot suka tengah papan
+PST_PAWN = [0,0,0,0,0,0,0,0, 50,50,50,50,50,50,50,50, 10,10,20,30,30,20,10,10, 5,5,10,25,25,10,5,5, 0,0,0,20,20,0,0,0, 5,-5,-10,0,0,-10,-5,5, 5,10,10,-20,-20,10,10,5, 0,0,0,0,0,0,0,0]
+PST_KNIGHT = [-50,-40,-30,-30,-30,-30,-40,-50, -40,-20,0,0,0,0,-20,-40, -30,0,10,15,15,10,0,-30, -30,5,15,20,20,15,5,-30, -30,0,15,20,20,15,0,-30, -30,5,10,15,15,10,5,-30, -40,-20,0,5,5,0,-20,-40, -50,-40,-30,-30,-30,-30,-40,-50]
+PST_BISHOP = [-20,-10,-10,-10,-10,-10,-10,-20, -10,0,0,0,0,0,0,-10, -10,0,5,10,10,5,0,-10, -10,5,5,10,10,5,5,-10, -10,0,10,10,10,10,0,-10, -10,10,10,10,10,10,10,-10, -10,5,0,0,0,0,5,-10, -20,-10,-10,-10,-10,-10,-10,-20]
+PST_ROOK = [0,0,0,0,0,0,0,0, 5,10,10,10,10,10,10,5, -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5, 0,0,0,5,5,0,0,0]
+PST_QUEEN = [-20,-10,-10,-5,-5,-10,-10,-20, -10,0,0,0,0,0,0,-10, -10,0,5,5,5,5,0,-10, -5,0,5,5,5,5,0,-5, 0,0,5,5,5,5,0,-5, -10,5,5,5,5,5,0,-10, -10,0,5,0,0,0,0,-10, -20,-10,-10,-5,-5,-10,-10,-20]
+PST_KING_MID = [-30,-40,-40,-50,-50,-40,-40,-30, -30,-40,-40,-50,-50,-40,-40,-30, -30,-40,-40,-50,-50,-40,-40,-30, -30,-40,-40,-50,-50,-40,-40,-30, -20,-30,-30,-40,-40,-30,-30,-20, -10,-20,-20,-20,-20,-20,-20,-10, 20,20,0,0,0,0,20,20, 20,30,10,0,0,10,30,20]
+def chess_pst(p, r, c):
+    idx = r * 8 + c
+    if p in ("P","p"):
+        # hitam flip
+        if p == "P":
+            return PST_PAWN[(7-r)*8 + c]
+        else:
+            return PST_PAWN[idx]
+    if p in ("N","n"):
+        return PST_KNIGHT[(7-r)*8 + c] if p == "N" else PST_KNIGHT[idx]
+    if p in ("B","b"):
+        return PST_BISHOP[(7-r)*8 + c] if p == "B" else PST_BISHOP[idx]
+    if p in ("R","r"):
+        return PST_ROOK[(7-r)*8 + c] if p == "R" else PST_ROOK[idx]
+    if p in ("Q","q"):
+        return PST_QUEEN[(7-r)*8 + c] if p == "Q" else PST_QUEEN[idx]
+    if p in ("K","k"):
+        return PST_KING_MID[(7-r)*8 + c] if p == "K" else PST_KING_MID[idx]
+    return 0
 def chess_start_board():
     return [
         ["r","n","b","q","k","b","n","r"],
@@ -560,150 +585,369 @@ def chess_init():
     st.session_state.chess_history = []
     st.session_state.chess_turn = "white"
     st.session_state.chess_game_over = ""
-    st.session_state.chess_msg = "Kau putih, jalan dulu. Tekan buah kau, lepas tu tekan kotak nak pergi."
-def chess_in_board(r, c):
+    st.session_state.chess_castling = {"K": True, "Q": True, "k": True, "q": True}
+    st.session_state.chess_enpassant = None
+    st.session_state.chess_msg = "Kau putih, jalan dulu. Tekan buah kau, lepas tu tekan kotak hijau."
+def chess_in(r, c):
     return 0 <= r < 8 and 0 <= c < 8
 def chess_is_white(p):
     return p != "" and p.isupper()
 def chess_is_black(p):
     return p != "" and p.islower()
-def chess_moves_for_piece(board, r, c):
+def chess_find_king(board, white):
+    target = "K" if white else "k"
+    for r in range(8):
+        for c in range(8):
+            if board[r][c] == target:
+                return (r, c)
+    return None
+def chess_square_attacked(board, r, c, by_white, castling, enpassant):
+    # pawn attack
+    if by_white:
+        for dr, dc in [(1,-1),(1,1)]:
+            nr, nc = r+dr, c+dc
+            if chess_in(nr, nc) and board[nr][nc] == "P":
+                return True
+    else:
+        for dr, dc in [(-1,-1),(-1,1)]:
+            nr, nc = r+dr, c+dc
+            if chess_in(nr, nc) and board[nr][nc] == "p":
+                return True
+    # knight
+    for dr, dc in [(-2,-1),(-2,1),(-1,-2),(-1,2),(1,-2),(1,2),(2,-1),(2,1)]:
+        nr, nc = r+dr, c+dc
+        if chess_in(nr, nc):
+            p = board[nr][nc]
+            if by_white and p == "N":
+                return True
+            if not by_white and p == "n":
+                return True
+    # sliding - bishop/queen diagonal
+    for dr, dc in [(-1,-1),(-1,1),(1,-1),(1,1)]:
+        nr, nc = r+dr, c+dc
+        while chess_in(nr, nc):
+            p = board[nr][nc]
+            if p != "":
+                if by_white and p in ("B","Q"):
+                    return True
+                if not by_white and p in ("b","q"):
+                    return True
+                break
+            nr += dr
+            nc += dc
+    # sliding - rook/queen straight
+    for dr, dc in [(-1,0),(1,0),(0,-1),(0,1)]:
+        nr, nc = r+dr, c+dc
+        while chess_in(nr, nc):
+            p = board[nr][nc]
+            if p != "":
+                if by_white and p in ("R","Q"):
+                    return True
+                if not by_white and p in ("r","q"):
+                    return True
+                break
+            nr += dr
+            nc += dc
+    # king
+    for dr in [-1,0,1]:
+        for dc in [-1,0,1]:
+            if dr == 0 and dc == 0:
+                continue
+            nr, nc = r+dr, c+dc
+            if chess_in(nr, nc):
+                p = board[nr][nc]
+                if by_white and p == "K":
+                    return True
+                if not by_white and p == "k":
+                    return True
+    return False
+def chess_in_check(board, white, castling, enpassant):
+    k = chess_find_king(board, white)
+    if k is None:
+        return True
+    return chess_square_attacked(board, k[0], k[1], not white, castling, enpassant)
+def chess_pseudo_moves(board, r, c, castling, enpassant):
     p = board[r][c]
     if p == "":
         return []
     is_w = chess_is_white(p)
     low = p.lower()
-    moves = []
-    def try_add(nr, nc):
-        if not chess_in_board(nr, nc):
-            return False
-        target = board[nr][nc]
-        if target == "":
-            moves.append((nr, nc))
-            return True
-        else:
-            if (is_w and chess_is_black(target)) or (not is_w and chess_is_white(target)):
-                moves.append((nr, nc))
-            return False
+    moves = []  # (r1,c1,r2,c2,promo,castle,enpass)
+    def add(nr, nc, promo="", castle="", enp=False):
+        if chess_in(nr, nc):
+            moves.append((r, c, nr, nc, promo, castle, enp))
     if low == "p":
         arah = -1 if is_w else 1
-        start_row = 6 if is_w else 1
-        if chess_in_board(r+arah, c) and board[r+arah][c] == "":
-            moves.append((r+arah, c))
-            if r == start_row and board[r+arah*2][c] == "":
-                moves.append((r+arah*2, c))
-        for dc in [-1, 1]:
+        start = 6 if is_w else 1
+        # maju 1
+        if chess_in(r+arah, c) and board[r+arah][c] == "":
+            if (is_w and r+arah == 0) or (not is_w and r+arah == 7):
+                for pr in ["Q","R","B","N"]:
+                    add(r+arah, c, pr if is_w else pr.lower())
+            else:
+                add(r+arah, c)
+                if r == start and board[r+arah*2][c] == "":
+                    add(r+arah*2, c)
+        # makan
+        for dc in [-1,1]:
             nr, nc = r+arah, c+dc
-            if chess_in_board(nr, nc):
+            if chess_in(nr, nc):
                 t = board[nr][nc]
                 if t != "" and ((is_w and chess_is_black(t)) or (not is_w and chess_is_white(t))):
-                    moves.append((nr, nc))
+                    if (is_w and nr == 0) or (not is_w and nr == 7):
+                        for pr in ["Q","R","B","N"]:
+                            add(nr, nc, pr if is_w else pr.lower())
+                    else:
+                        add(nr, nc)
+                # en passant
+                if enpassant == (nr, nc) and t == "":
+                    add(nr, nc, "", "", True)
     elif low == "n":
         for dr, dc in [(-2,-1),(-2,1),(-1,-2),(-1,2),(1,-2),(1,2),(2,-1),(2,1)]:
             nr, nc = r+dr, c+dc
-            if chess_in_board(nr, nc):
+            if chess_in(nr, nc):
                 t = board[nr][nc]
                 if t == "" or (is_w and chess_is_black(t)) or (not is_w and chess_is_white(t)):
-                    moves.append((nr, nc))
+                    add(nr, nc)
     elif low == "k":
         for dr in [-1,0,1]:
             for dc in [-1,0,1]:
                 if dr == 0 and dc == 0:
                     continue
                 nr, nc = r+dr, c+dc
-                if chess_in_board(nr, nc):
+                if chess_in(nr, nc):
                     t = board[nr][nc]
                     if t == "" or (is_w and chess_is_black(t)) or (not is_w and chess_is_white(t)):
-                        moves.append((nr, nc))
+                        add(nr, nc)
+        # castling
+        if is_w and r == 7 and c == 4:
+            if castling.get("K") and board[7][5] == "" and board[7][6] == "" and board[7][7] == "R":
+                if not chess_square_attacked(board, 7, 4, False, castling, enpassant) and not chess_square_attacked(board, 7, 5, False, castling, enpassant) and not chess_square_attacked(board, 7, 6, False, castling, enpassant):
+                    add(7, 6, "", "K")
+            if castling.get("Q") and board[7][3] == "" and board[7][2] == "" and board[7][1] == "" and board[7][0] == "R":
+                if not chess_square_attacked(board, 7, 4, False, castling, enpassant) and not chess_square_attacked(board, 7, 3, False, castling, enpassant) and not chess_square_attacked(board, 7, 2, False, castling, enpassant):
+                    add(7, 2, "", "Q")
+        if not is_w and r == 0 and c == 4:
+            if castling.get("k") and board[0][5] == "" and board[0][6] == "" and board[0][7] == "r":
+                if not chess_square_attacked(board, 0, 4, True, castling, enpassant) and not chess_square_attacked(board, 0, 5, True, castling, enpassant) and not chess_square_attacked(board, 0, 6, True, castling, enpassant):
+                    add(0, 6, "", "k")
+            if castling.get("q") and board[0][3] == "" and board[0][2] == "" and board[0][1] == "" and board[0][0] == "r":
+                if not chess_square_attacked(board, 0, 4, True, castling, enpassant) and not chess_square_attacked(board, 0, 3, True, castling, enpassant) and not chess_square_attacked(board, 0, 2, True, castling, enpassant):
+                    add(0, 2, "", "q")
     else:
         dirs = []
-        if low in ["b","q"]:
+        if low in ("b","q"):
             dirs += [(-1,-1),(-1,1),(1,-1),(1,1)]
-        if low in ["r","q"]:
+        if low in ("r","q"):
             dirs += [(-1,0),(1,0),(0,-1),(0,1)]
         for dr, dc in dirs:
             nr, nc = r+dr, c+dc
-            while chess_in_board(nr, nc):
+            while chess_in(nr, nc):
                 t = board[nr][nc]
                 if t == "":
-                    moves.append((nr, nc))
+                    add(nr, nc)
                 else:
                     if (is_w and chess_is_black(t)) or (not is_w and chess_is_white(t)):
-                        moves.append((nr, nc))
+                        add(nr, nc)
                     break
                 nr += dr
                 nc += dc
     return moves
-def chess_all_moves(board, is_white_turn):
+def chess_apply(board, move, castling, enpassant):
+    # return new board, new castling, new enpassant, captured
+    import copy
+    nb = [row[:] for row in board]
+    ncast = dict(castling)
+    r1, c1, r2, c2, promo, castle, enp = move
+    p = nb[r1][c1]
+    captured = ""
+    if enp:
+        captured = nb[r1][c2]
+        nb[r1][c2] = ""
+    else:
+        captured = nb[r2][c2]
+    nb[r2][c2] = promo if promo != "" else p
+    nb[r1][c1] = ""
+    # castle rook move
+    if castle == "K":
+        nb[7][5] = "R"
+        nb[7][7] = ""
+    if castle == "Q":
+        nb[7][3] = "R"
+        nb[7][0] = ""
+    if castle == "k":
+        nb[0][5] = "r"
+        nb[0][7] = ""
+    if castle == "q":
+        nb[0][3] = "r"
+        nb[0][0] = ""
+    # update castling rights
+    if p == "K":
+        ncast["K"] = False
+        ncast["Q"] = False
+    if p == "k":
+        ncast["k"] = False
+        ncast["q"] = False
+    if p == "R" and r1 == 7 and c1 == 0:
+        ncast["Q"] = False
+    if p == "R" and r1 == 7 and c1 == 7:
+        ncast["K"] = False
+    if p == "r" and r1 == 0 and c1 == 0:
+        ncast["q"] = False
+    if p == "r" and r1 == 0 and c1 == 7:
+        ncast["k"] = False
+    if captured == "R" and r2 == 7 and c2 == 0:
+        ncast["Q"] = False
+    if captured == "R" and r2 == 7 and c2 == 7:
+        ncast["K"] = False
+    if captured == "r" and r2 == 0 and c2 == 0:
+        ncast["q"] = False
+    if captured == "r" and r2 == 0 and c2 == 7:
+        ncast["k"] = False
+    # new enpassant
+    nep = None
+    if p.lower() == "p" and abs(r2-r1) == 2:
+        nep = ((r1+r2)//2, c1)
+    return nb, ncast, nep, captured
+def chess_legal_moves(board, white, castling, enpassant):
     all_m = []
     for r in range(8):
         for c in range(8):
             p = board[r][c]
             if p == "":
                 continue
-            if is_white_turn and chess_is_white(p):
-                for dest in chess_moves_for_piece(board, r, c):
-                    all_m.append(((r, c), dest))
-            if not is_white_turn and chess_is_black(p):
-                for dest in chess_moves_for_piece(board, r, c):
-                    all_m.append(((r, c), dest))
+            if white and chess_is_white(p):
+                for m in chess_pseudo_moves(board, r, c, castling, enpassant):
+                    nb, nc, nep, cap = chess_apply(board, m, castling, enpassant)
+                    if not chess_in_check(nb, white, nc, nep):
+                        all_m.append(m)
+            if not white and chess_is_black(p):
+                for m in chess_pseudo_moves(board, r, c, castling, enpassant):
+                    nb, nc, nep, cap = chess_apply(board, m, castling, enpassant)
+                    if not chess_in_check(nb, white, nc, nep):
+                        all_m.append(m)
     return all_m
-def chess_do_move(board, dari, ke):
-    r1, c1 = dari
-    r2, c2 = ke
-    p = board[r1][c1]
-    captured = board[r2][c2]
-    board[r2][c2] = p
-    board[r1][c1] = ""
-    # pawn promotion auto jadi Queen
-    if p == "P" and r2 == 0:
-        board[r2][c2] = "Q"
-    if p == "p" and r2 == 7:
-        board[r2][c2] = "q"
-    return captured
-def chess_king_hilang(board, is_white):
+def chess_moves_for_piece(board, r, c, castling, enpassant, white_turn):
+    moves = chess_legal_moves(board, white_turn, castling, enpassant)
+    return [(m[2], m[3]) for m in moves if m[0] == r and m[1] == c]
+def chess_evaluate(board):
+    score = 0
     for r in range(8):
         for c in range(8):
             p = board[r][c]
-            if is_white and p == "K":
-                return False
-            if not is_white and p == "k":
-                return False
-    return True
+            if p == "":
+                continue
+            v = VAL.get(p, 0) + chess_pst(p, r, c)
+            if chess_is_white(p):
+                score += v
+            else:
+                score -= v
+    return score
+def chess_minimax(board, depth, alpha, beta, maximizing, castling, enpassant):
+    if depth == 0:
+        return chess_evaluate(board)
+    moves = chess_legal_moves(board, maximizing, castling, enpassant)
+    if len(moves) == 0:
+        if chess_in_check(board, maximizing, castling, enpassant):
+            return -99999 if maximizing else 99999
+        else:
+            return 0
+    # order: makan dulu
+    def order_key(m):
+        t = board[m[2]][m[3]]
+        return VAL.get(t, 0)
+    moves = sorted(moves, key=order_key, reverse=True)
+    if maximizing:
+        best = -999999
+        for m in moves:
+            nb, nc, nep, cap = chess_apply(board, m, castling, enpassant)
+            val = chess_minimax(nb, depth-1, alpha, beta, False, nc, nep)
+            best = max(best, val)
+            alpha = max(alpha, best)
+            if beta <= alpha:
+                break
+        return best
+    else:
+        best = 999999
+        for m in moves:
+            nb, nc, nep, cap = chess_apply(board, m, castling, enpassant)
+            val = chess_minimax(nb, depth-1, alpha, beta, True, nc, nep)
+            best = min(best, val)
+            beta = min(beta, best)
+            if beta <= alpha:
+                break
+        return best
 def chess_hayden_move():
     board = st.session_state.chess_board
-    moves = chess_all_moves(board, False)
-    if not moves:
-        st.session_state.chess_game_over = "KAU MENANG! Hayden tak ada jalan dah. Gila power!"
+    castling = st.session_state.chess_castling
+    enpassant = st.session_state.chess_enpassant
+    moves = chess_legal_moves(board, False, castling, enpassant)
+    if len(moves) == 0:
+        if chess_in_check(board, False, castling, enpassant):
+            st.session_state.chess_game_over = "CHECKMATE! KAU MENANG! Hayden kena checkmate, power gila we!"
+        else:
+            st.session_state.chess_game_over = "STALEMATE! Seri! Tak ada jalan dah."
         return
-    # Hayden pilih makan paling mahal dulu, kalau tak ada, random
-    best = None
-    best_score = -1
-    for dari, ke in moves:
-        target = board[ke[0]][ke[1]]
-        score = PIECE_VALUE.get(target, 0)
-        # bonus kalau tengah papan
-        if 2 <= ke[0] <= 5 and 2 <= ke[1] <= 5:
-            score += 0.5
-        score += random.random()
-        if score > best_score:
-            best_score = score
-            best = (dari, ke)
-    dari, ke = best
-    captured = chess_do_move(board, dari, ke)
+    level = st.session_state.get("chess_level", "Susah 🔥")
+    depth = 2
+    if "Senang" in level:
+        depth = 1
+    elif "Susah" in level:
+        depth = 2
+    else:
+        depth = 3
+    best_move = None
+    best_val = 999999
+    # Hayden hitam = minimizing (putih max)
+    # order makan dulu untuk laju
+    def ok(m):
+        return VAL.get(board[m[2]][m[3]], 0)
+    moves_sorted = sorted(moves, key=ok, reverse=True)
+    for m in moves_sorted:
+        nb, nc, nep, cap = chess_apply(board, m, castling, enpassant)
+        val = chess_minimax(nb, depth-1, -999999, 999999, True, nc, nep)
+        # sikit random supaya tak bosan
+        val += random.randint(-8, 8) if "Senang" in level else random.randint(-2, 2)
+        if val < best_val:
+            best_val = val
+            best_move = m
+    if best_move is None:
+        best_move = random.choice(moves)
+    # apply
+    nb, nc, nep, cap = chess_apply(board, best_move, castling, enpassant)
+    st.session_state.chess_board = nb
+    st.session_state.chess_castling = nc
+    st.session_state.chess_enpassant = nep
     files = "abcdefgh"
-    nota = files[dari[1]] + str(8-dari[0]) + " -> " + files[ke[1]] + str(8-ke[0])
-    if captured != "":
-        nota += " (makan " + PIECE_EMOJI.get(captured, captured) + ")"
+    r1, c1, r2, c2, promo, castle, enp = best_move
+    nota = files[c1] + str(8-r1) + " -> " + files[c2] + str(8-r2)
+    if cap != "":
+        nota += " (makan " + PIECE_EMOJI.get(cap, cap) + ")"
+    if promo != "":
+        nota += " = " + PIECE_EMOJI.get(promo, promo)
+    if castle != "":
+        nota += " (castle!)"
+    if enp:
+        nota += " (en passant!)"
+    # check?
+    if chess_in_check(nb, True, nc, nep):
+        nota += " CHECK!"
     st.session_state.chess_history.append("Hayden (Hitam): " + nota)
     st.session_state.chess_turn = "white"
-    if chess_king_hilang(board, True):
-        st.session_state.chess_game_over = "Alaa, Hayden menang. King kau dah kena makan. Cuba lagi, jangan give up!"
-        st.session_state.chess_msg = "Hayden menang kali ni. Tekan Main Semula."
-    elif chess_king_hilang(board, False):
-        st.session_state.chess_game_over = "KAU MENANG! Kau makan king Hayden! Power gila!"
+    # checkmate / stalemate untuk putih?
+    next_moves = chess_legal_moves(nb, True, nc, nep)
+    if len(next_moves) == 0:
+        if chess_in_check(nb, True, nc, nep):
+            st.session_state.chess_game_over = "CHECKMATE! Hayden menang! King kau kena checkmate. Cuba lagi, jangan give up!"
+            st.session_state.chess_msg = "Hayden menang checkmate. Tekan Main Semula."
+        else:
+            st.session_state.chess_game_over = "STALEMATE! Seri!"
+            st.session_state.chess_msg = "Seri!"
     else:
-        komen = random.choice(["Hmm, jalan kau tu okay la. Giliran aku pulak.", "Eh, pandai pulak kau main. Cuba tahan ni.", "Nice move! Tapi aku lagi laju.", "Ooo, kau main betul-betul eh. Okay aku serius dah.", "Jalan tu bahaya sikit, tapi aku boleh handle."])
+        if chess_in_check(nb, True, nc, nep):
+            komen = "CHECK! King kau dalam bahaya! Selamatkan dia!"
+        else:
+            komen = random.choice(["Hmm, jalan kau tu okay la. Giliran aku pulak.", "Eh, pandai pulak kau main. Cuba tahan ni.", "Nice move! Tapi aku dah kira 3 langkah ke depan.", "Ooo, kau main betul-betul eh. Okay aku serius dah.", "Jalan tu bahaya sikit, tapi aku boleh handle."])
         st.session_state.chess_msg = komen + " Giliran kau (Putih)."
 
 def load_topik_group():
@@ -896,17 +1140,18 @@ st.sidebar.write("Umur: " + str(st.session_state.umur_pengguna))
 if st.session_state.is_premium:
     st.sidebar.write("---")
     st.sidebar.subheader("🎮 MAIN / BORAK")
-    # PREMIUM BOLEH PILIH CHAT ATAU CHESS
     pilih_main = st.sidebar.radio("Kau nak buat apa?", ["💬 Borak dengan Hayden", "♟️ Main Chess lawan Hayden"], key="pilih_chess_sidebar")
     st.session_state.chess_mode = ("Chess" in pilih_main)
     if st.session_state.chess_mode:
-        st.sidebar.success("Chess Mode ON - Kau Putih, Hayden Hitam")
+        st.sidebar.success("Chess Bot Betul ON - Kau Putih, Hayden Hitam")
+        lvl = st.sidebar.radio("Level Hayden:", ["Senang 🙂 - Baru belajar", "Susah 🔥 - Fikir 2 langkah", "Gila 🤯 - Fikir 3 langkah, susah nak menang"], key="chess_level_radio")
+        st.session_state.chess_level = lvl
         if st.sidebar.button("🔄 Main Semula Chess"):
             chess_init()
             st.rerun()
     st.sidebar.write("---")
     st.sidebar.subheader("👑 PREMIUM KHUSUS")
-    st.sidebar.success("Gemini 2 + Cloudflare + Chess")
+    st.sidebar.success("Gemini 2 + Cloudflare + Chess Bot")
     st.sidebar.write("API sekarang: " + st.session_state.last_api_pakai)
     st.sidebar.write("---")
     st.sidebar.subheader("🤖 AUTO MODE HAYDEN")
@@ -956,14 +1201,13 @@ else:
     st.sidebar.write("Bayar: Aktif lagi " + str(baki_hari2) + " hari")
     st.sidebar.write("---")
     st.sidebar.subheader("♟️ CHESS - PREMIUM JE")
-    st.sidebar.write("Chess lawan Hayden ni untuk Premium je we.")
+    st.sidebar.write("Chess Bot Betul ni untuk Premium je we.")
     st.sidebar.write("Upgrade RM5, terus boleh main chess + Gemini 2 + Cloudflare.")
     st.sidebar.write("---")
     st.sidebar.subheader("🚀 UPGRADE TO PREMIUM")
-    st.sidebar.write("Biasa pakai Gemini 1 je. Premium dapat Gemini 2 + Cloudflare + Chess!")
     st.sidebar.write("✅ KHUSUS Gemini 2 - Lagi pandai")
     st.sidebar.write("✅ KHUSUS Cloudflare - 10,000 sehari")
-    st.sidebar.write("✅ KHUSUS Chess - Main lawan Hayden")
+    st.sidebar.write("✅ KHUSUS Chess Bot - Fikir macam bot betul")
     st.sidebar.write("✅ Soalan Unlimited")
     st.sidebar.write("✅ Ingat Kau - Hayden ingat borak lepas")
     st.sidebar.write("✅ Auto Mode - Tukar sendiri ikut soalan")
@@ -1557,26 +1801,33 @@ def hayden_reply(q_raw, nama, mode_chat="biasa"):
         return j
     return "Semua API dah habis. Cuba lagi esok, atau admin tambah key baru."
 
-# ===== UI CHESS - PREMIUM JE =====
+# ===== UI CHESS BOT BETUL =====
 if st.session_state.get("is_premium", False) and st.session_state.get("chess_mode", False) and mode == "AI Biasa":
-    st.subheader("♟️ Chess - Kau (Putih) lawan Hayden (Hitam)")
-    st.write("Cara main: Tekan buah putih kau, lepas tu tekan kotak hijau nak pergi. Pawn sampai hujung auto jadi Queen.")
+    st.subheader("♟️ Chess Bot - Kau (Putih ♙) lawan Hayden (Hitam ♟)")
+    st.write("Bot betul: Check, Checkmate, Castle, En Passant, Promotion semua jalan. Hayden fikir 2-3 langkah ke depan.")
     if st.session_state.chess_board is None:
         chess_init()
     board = st.session_state.chess_board
+    castling = st.session_state.chess_castling
+    enpassant = st.session_state.chess_enpassant
     st.info("Hayden: " + st.session_state.chess_msg)
+    if chess_in_check(board, True, castling, enpassant) and not st.session_state.chess_game_over:
+        st.warning("⚠️ CHECK! King kau tengah kena serang! Selamatkan dia!")
+    if chess_in_check(board, False, castling, enpassant) and not st.session_state.chess_game_over:
+        st.success("🔥 CHECK! King Hayden tengah kena serang!")
     if st.session_state.chess_game_over:
         st.success(st.session_state.chess_game_over)
         if st.button("🔄 Main Semula", key="chess_restart_main"):
             chess_init()
             st.rerun()
-    # Papan
     files_label = ["a","b","c","d","e","f","g","h"]
     st.write("   " + "  ".join(files_label))
     selected = st.session_state.chess_selected
     legal_dests = []
+    legal_moves_for_selected = []
     if selected:
-        legal_dests = chess_moves_for_piece(board, selected[0], selected[1])
+        legal_moves_for_selected = [m for m in chess_legal_moves(board, True, castling, enpassant) if m[0] == selected[0] and m[1] == selected[1]]
+        legal_dests = [(m[2], m[3]) for m in legal_moves_for_selected]
     for r in range(8):
         cols = st.columns(8)
         for c in range(8):
@@ -1584,54 +1835,78 @@ if st.session_state.get("is_premium", False) and st.session_state.get("chess_mod
             emoji = PIECE_EMOJI.get(p, " ")
             is_sel = (selected == (r, c))
             is_dest = (r, c) in legal_dests
-            is_dark = (r + c) % 2 == 1
             label = emoji if p != "" else ("·" if not is_dest else "🟢")
             if is_sel:
                 label = "✅" + emoji
             elif is_dest:
                 label = "🟢" + (emoji if p != "" else "")
-            # Warna kotak - guna text je sebab button tak boleh warna
             if cols[c].button(label, key=f"chess_{r}_{c}", use_container_width=True):
                 if st.session_state.chess_game_over:
                     pass
                 elif selected is None:
-                    # Pilih buah putih je
                     if p != "" and chess_is_white(p) and st.session_state.chess_turn == "white":
                         st.session_state.chess_selected = (r, c)
-                        st.session_state.chess_msg = "Kau pilih " + emoji + " kat " + files_label[c] + str(8-r) + ". Sekarang tekan kotak hijau nak pergi."
+                        st.session_state.chess_msg = "Kau pilih " + emoji + " kat " + files_label[c] + str(8-r) + ". Kotak hijau tu boleh pergi."
                         st.rerun()
                     elif p != "" and chess_is_black(p):
                         st.session_state.chess_msg = "Tu buah Hayden la we, pilih buah putih kau."
                         st.rerun()
                 else:
                     if (r, c) in legal_dests:
-                        # Jalan kau
-                        captured = chess_do_move(board, selected, (r, c))
-                        files = "abcdefgh"
-                        nota = files[selected[1]] + str(8-selected[0]) + " -> " + files[c] + str(8-r)
-                        if captured != "":
-                            nota += " (makan " + PIECE_EMOJI.get(captured, captured) + ")"
-                        st.session_state.chess_history.append("Kau (Putih): " + nota)
-                        st.session_state.chess_selected = None
-                        st.session_state.chess_turn = "black"
-                        if chess_king_hilang(board, False):
-                            st.session_state.chess_game_over = "KAU MENANG! Kau makan king Hayden! Power gila!"
-                            st.session_state.chess_msg = "Kau menang!"
-                        else:
-                            # Hayden jalan terus
-                            chess_hayden_move()
-                        st.rerun()
+                        # cari move penuh yang match
+                        chosen = None
+                        for m in legal_moves_for_selected:
+                            if m[2] == r and m[3] == c:
+                                chosen = m
+                                break
+                        if chosen:
+                            # promo auto Queen kalau tak pilih
+                            if chosen[4] == "":
+                                # check kalau pawn promotion, force Queen
+                                pr, pc = chosen[0], chosen[1]
+                                pp = board[pr][pc]
+                                if pp == "P" and r == 0:
+                                    chosen = (chosen[0], chosen[1], chosen[2], chosen[3], "Q", chosen[5], chosen[6])
+                            nb, nc, nep, cap = chess_apply(board, chosen, castling, enpassant)
+                            st.session_state.chess_board = nb
+                            st.session_state.chess_castling = nc
+                            st.session_state.chess_enpassant = nep
+                            files = "abcdefgh"
+                            nota = files[chosen[1]] + str(8-chosen[0]) + " -> " + files[c] + str(8-r)
+                            if cap != "":
+                                nota += " (makan " + PIECE_EMOJI.get(cap, cap) + ")"
+                            if chosen[4] != "":
+                                nota += " = " + PIECE_EMOJI.get(chosen[4], chosen[4])
+                            if chosen[5] != "":
+                                nota += " (castle!)"
+                            if chosen[6]:
+                                nota += " (en passant!)"
+                            if chess_in_check(nb, False, nc, nep):
+                                nota += " CHECK!"
+                            st.session_state.chess_history.append("Kau (Putih): " + nota)
+                            st.session_state.chess_selected = None
+                            st.session_state.chess_turn = "black"
+                            # checkmate untuk hitam?
+                            nm = chess_legal_moves(nb, False, nc, nep)
+                            if len(nm) == 0:
+                                if chess_in_check(nb, False, nc, nep):
+                                    st.session_state.chess_game_over = "CHECKMATE! KAU MENANG! Gila power we!"
+                                else:
+                                    st.session_state.chess_game_over = "STALEMATE! Seri!"
+                            else:
+                                with st.spinner("Hayden tengah fikir 2-3 langkah ke depan..."):
+                                    chess_hayden_move()
+                            st.rerun()
                     elif p != "" and chess_is_white(p):
-                        # Tukar pilih buah lain
                         st.session_state.chess_selected = (r, c)
                         st.rerun()
                     else:
                         st.session_state.chess_selected = None
-                        st.session_state.chess_msg = "Tak boleh pergi situ. Pilih buah lain."
+                        st.session_state.chess_msg = "Tak boleh pergi situ, tu illegal move. Pilih buah lain."
                         st.rerun()
     st.write("---")
     st.write("**Sejarah Jalan:**")
-    for h in st.session_state.chess_history[-15:]:
+    for h in st.session_state.chess_history[-20:]:
         st.write("- " + h)
     if st.button("🏳️ Mengalah / Main Semula", key="chess_giveup"):
         chess_init()
@@ -1694,7 +1969,7 @@ else:
         st.stop()
     if st.session_state.topik_biasa:
         st.write("Topik: " + st.session_state.topik_biasa)
-    st.write("👑 PREMIUM - KHUSUS Gemini 2 + Cloudflare + Chess - UNLIMITED" if st.session_state.is_premium else "Baki soalan kau hari ni: " + str(baki) + " / 150")
+    st.write("👑 PREMIUM - KHUSUS Gemini 2 + Cloudflare + Chess Bot - UNLIMITED" if st.session_state.is_premium else "Baki soalan kau hari ni: " + str(baki) + " / 150")
     for idx, m in enumerate(st.session_state.chat_biasa):
         with st.chat_message(m["role"]):
             if m["text"].startswith("[GAMBAR]"):
