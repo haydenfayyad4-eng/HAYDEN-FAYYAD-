@@ -298,6 +298,21 @@ if "mode_auto_sekarang" not in st.session_state:
     st.session_state.mode_auto_sekarang = "Biasa"
 if "last_api_pakai" not in st.session_state:
     st.session_state.last_api_pakai = ""
+# ===== CHESS STATE - PREMIUM JE =====
+if "chess_board" not in st.session_state:
+    st.session_state.chess_board = None
+if "chess_selected" not in st.session_state:
+    st.session_state.chess_selected = None
+if "chess_history" not in st.session_state:
+    st.session_state.chess_history = []
+if "chess_turn" not in st.session_state:
+    st.session_state.chess_turn = "white"
+if "chess_game_over" not in st.session_state:
+    st.session_state.chess_game_over = ""
+if "chess_mode" not in st.session_state:
+    st.session_state.chess_mode = False
+if "chess_msg" not in st.session_state:
+    st.session_state.chess_msg = "Kau putih, jalan dulu. Tekan buah kau, lepas tu tekan kotak nak pergi."
 
 if st.session_state.get("is_premium", False):
     st.markdown("""<style>
@@ -368,8 +383,8 @@ if ADA_COOKIE and not st.session_state.profile_done and not st.session_state.coo
 
 if not st.session_state.profile_done:
     st.subheader("Hai, aku Hayden AI")
-    st.write("**BIASA:** Biru Cerah - RM1 Seminggu / RM2 2 Minggu / RM3 3 Minggu - Gemini 1 + Groq + OpenRouter")
-    st.write("**PREMIUM 👑:** Biru Cerah + Purple Cerah - RM5 Seminggu / RM10 Sebulan - KHUSUS Gemini 2 + Cloudflare + Semua API + Ingat Kau + Auto Mode")
+    st.write("**BIASA:** Biru Cerah - RM1 Seminggu / RM2 2 Minggu / RM3 3 Minggu - Gemini 1 + Groq")
+    st.write("**PREMIUM 👑:** Biru Cerah + Purple Cerah - RM5 Seminggu / RM10 Sebulan - KHUSUS Gemini 2 + Cloudflare + Chess lawan Hayden + Ingat Kau + Auto Mode")
     st.write("Cara masuk: Tulis nama + kod sekali.")
     st.write("Biasa: Ali HAYDEN-A1B2 | Premium: Ali PREMIUM-A1B2")
     nama_kod_in = st.text_input("Nama + Kod:", placeholder="Contoh: Ali HAYDEN-A1B2")
@@ -449,16 +464,13 @@ IS_ADMIN = st.session_state.nama_pengguna.lower().strip() in ADMIN_KOD
 
 if st.session_state.is_premium:
     if st.session_state.auto_mode_on:
-        st.caption("👑 PREMIUM | KHUSUS Gemini 2 + Cloudflare | Auto Mode: " + st.session_state.mode_auto_sekarang + " 🤖 | API: " + st.session_state.last_api_pakai + " | Kau: " + st.session_state.nama_pengguna)
+        st.caption("👑 PREMIUM | KHUSUS Gemini 2 + Cloudflare + Chess ♟️ | Auto: " + st.session_state.mode_auto_sekarang + " | API: " + st.session_state.last_api_pakai + " | Kau: " + st.session_state.nama_pengguna)
     else:
-        st.caption("👑 PREMIUM | KHUSUS Gemini 2 + Cloudflare | Mode: " + st.session_state.mode_hayden + " | Kau: " + st.session_state.nama_pengguna)
+        st.caption("👑 PREMIUM | KHUSUS Gemini 2 + Cloudflare + Chess ♟️ | Mode: " + st.session_state.mode_hayden + " | Kau: " + st.session_state.nama_pengguna)
 else:
     st.caption("BIASA | Gemini 1 + Groq | Kau: " + st.session_state.nama_pengguna)
 
 # ===== KHUSUS PREMIUM - GEMINI 2 + CLOUDFLARE =====
-# GEMINI_API_KEY = Gemini 1 - untuk BIASA
-# GEMINI_API_KEY2 = Gemini 2 - KHUSUS PREMIUM JE
-# CLOUDFLARE = KHUSUS PREMIUM JE
 GEMINI_KEY_BIASA = ""
 GEMINI_KEY_PREMIUM = ""
 GROQ_KEYS = []
@@ -499,10 +511,8 @@ except:
     CF_TOKEN = ""
     GEMINI_KEY_3 = ""
 
-# Senarai key ikut jenis user - NI KUNCI KHUSUSKAN
 def dapat_gemini_keys_untuk_user():
     if st.session_state.get("is_premium", False):
-        # PREMIUM: Gemini 2 dulu, baru Gemini 1, baru Gemini 3
         senarai = []
         if len(GEMINI_KEY_PREMIUM) > 20:
             senarai.append(GEMINI_KEY_PREMIUM)
@@ -512,7 +522,6 @@ def dapat_gemini_keys_untuk_user():
             senarai.append(GEMINI_KEY_3)
         return senarai
     else:
-        # BIASA: Gemini 1 je, TAK DAPAT Gemini 2
         senarai = []
         if len(GEMINI_KEY_BIASA) > 20:
             senarai.append(GEMINI_KEY_BIASA)
@@ -527,10 +536,175 @@ ADA_OPENROUTER = len(OPENROUTER_KEYS) > 0
 ADA_MISTRAL = len(MISTRAL_KEYS) > 0
 ADA_SAMBANOVA = len(SAMBANOVA_KEYS) > 0
 ADA_COHERE = len(COHERE_KEY) > 10
-# CLOUDFLARE KHUSUS PREMIUM JE - BIASA TAK DAPAT WALAUPUN KEY ADA
 ADA_CF = st.session_state.get("is_premium", False) and len(CF_ACCOUNT) > 5 and len(CF_TOKEN) > 10
 if "api_key_index" not in st.session_state:
     st.session_state.api_key_index = 0
+
+# ===== CHESS ENGINE - SIMPLE TAPI BETUL =====
+PIECE_EMOJI = {"K": "♔", "Q": "♕", "R": "♖", "B": "♗", "N": "♘", "P": "♙", "k": "♚", "q": "♛", "r": "♜", "b": "♝", "n": "♞", "p": "♟", "": " "}
+PIECE_VALUE = {"p": 1, "n": 3, "b": 3, "r": 5, "q": 9, "k": 100, "P": 1, "N": 3, "B": 3, "R": 5, "Q": 9, "K": 100}
+def chess_start_board():
+    return [
+        ["r","n","b","q","k","b","n","r"],
+        ["p","p","p","p","p","p","p","p"],
+        ["","","","","","","",""],
+        ["","","","","","","",""],
+        ["","","","","","","",""],
+        ["","","","","","","",""],
+        ["P","P","P","P","P","P","P","P"],
+        ["R","N","B","Q","K","B","N","R"],
+    ]
+def chess_init():
+    st.session_state.chess_board = chess_start_board()
+    st.session_state.chess_selected = None
+    st.session_state.chess_history = []
+    st.session_state.chess_turn = "white"
+    st.session_state.chess_game_over = ""
+    st.session_state.chess_msg = "Kau putih, jalan dulu. Tekan buah kau, lepas tu tekan kotak nak pergi."
+def chess_in_board(r, c):
+    return 0 <= r < 8 and 0 <= c < 8
+def chess_is_white(p):
+    return p != "" and p.isupper()
+def chess_is_black(p):
+    return p != "" and p.islower()
+def chess_moves_for_piece(board, r, c):
+    p = board[r][c]
+    if p == "":
+        return []
+    is_w = chess_is_white(p)
+    low = p.lower()
+    moves = []
+    def try_add(nr, nc):
+        if not chess_in_board(nr, nc):
+            return False
+        target = board[nr][nc]
+        if target == "":
+            moves.append((nr, nc))
+            return True
+        else:
+            if (is_w and chess_is_black(target)) or (not is_w and chess_is_white(target)):
+                moves.append((nr, nc))
+            return False
+    if low == "p":
+        arah = -1 if is_w else 1
+        start_row = 6 if is_w else 1
+        if chess_in_board(r+arah, c) and board[r+arah][c] == "":
+            moves.append((r+arah, c))
+            if r == start_row and board[r+arah*2][c] == "":
+                moves.append((r+arah*2, c))
+        for dc in [-1, 1]:
+            nr, nc = r+arah, c+dc
+            if chess_in_board(nr, nc):
+                t = board[nr][nc]
+                if t != "" and ((is_w and chess_is_black(t)) or (not is_w and chess_is_white(t))):
+                    moves.append((nr, nc))
+    elif low == "n":
+        for dr, dc in [(-2,-1),(-2,1),(-1,-2),(-1,2),(1,-2),(1,2),(2,-1),(2,1)]:
+            nr, nc = r+dr, c+dc
+            if chess_in_board(nr, nc):
+                t = board[nr][nc]
+                if t == "" or (is_w and chess_is_black(t)) or (not is_w and chess_is_white(t)):
+                    moves.append((nr, nc))
+    elif low == "k":
+        for dr in [-1,0,1]:
+            for dc in [-1,0,1]:
+                if dr == 0 and dc == 0:
+                    continue
+                nr, nc = r+dr, c+dc
+                if chess_in_board(nr, nc):
+                    t = board[nr][nc]
+                    if t == "" or (is_w and chess_is_black(t)) or (not is_w and chess_is_white(t)):
+                        moves.append((nr, nc))
+    else:
+        dirs = []
+        if low in ["b","q"]:
+            dirs += [(-1,-1),(-1,1),(1,-1),(1,1)]
+        if low in ["r","q"]:
+            dirs += [(-1,0),(1,0),(0,-1),(0,1)]
+        for dr, dc in dirs:
+            nr, nc = r+dr, c+dc
+            while chess_in_board(nr, nc):
+                t = board[nr][nc]
+                if t == "":
+                    moves.append((nr, nc))
+                else:
+                    if (is_w and chess_is_black(t)) or (not is_w and chess_is_white(t)):
+                        moves.append((nr, nc))
+                    break
+                nr += dr
+                nc += dc
+    return moves
+def chess_all_moves(board, is_white_turn):
+    all_m = []
+    for r in range(8):
+        for c in range(8):
+            p = board[r][c]
+            if p == "":
+                continue
+            if is_white_turn and chess_is_white(p):
+                for dest in chess_moves_for_piece(board, r, c):
+                    all_m.append(((r, c), dest))
+            if not is_white_turn and chess_is_black(p):
+                for dest in chess_moves_for_piece(board, r, c):
+                    all_m.append(((r, c), dest))
+    return all_m
+def chess_do_move(board, dari, ke):
+    r1, c1 = dari
+    r2, c2 = ke
+    p = board[r1][c1]
+    captured = board[r2][c2]
+    board[r2][c2] = p
+    board[r1][c1] = ""
+    # pawn promotion auto jadi Queen
+    if p == "P" and r2 == 0:
+        board[r2][c2] = "Q"
+    if p == "p" and r2 == 7:
+        board[r2][c2] = "q"
+    return captured
+def chess_king_hilang(board, is_white):
+    for r in range(8):
+        for c in range(8):
+            p = board[r][c]
+            if is_white and p == "K":
+                return False
+            if not is_white and p == "k":
+                return False
+    return True
+def chess_hayden_move():
+    board = st.session_state.chess_board
+    moves = chess_all_moves(board, False)
+    if not moves:
+        st.session_state.chess_game_over = "KAU MENANG! Hayden tak ada jalan dah. Gila power!"
+        return
+    # Hayden pilih makan paling mahal dulu, kalau tak ada, random
+    best = None
+    best_score = -1
+    for dari, ke in moves:
+        target = board[ke[0]][ke[1]]
+        score = PIECE_VALUE.get(target, 0)
+        # bonus kalau tengah papan
+        if 2 <= ke[0] <= 5 and 2 <= ke[1] <= 5:
+            score += 0.5
+        score += random.random()
+        if score > best_score:
+            best_score = score
+            best = (dari, ke)
+    dari, ke = best
+    captured = chess_do_move(board, dari, ke)
+    files = "abcdefgh"
+    nota = files[dari[1]] + str(8-dari[0]) + " -> " + files[ke[1]] + str(8-ke[0])
+    if captured != "":
+        nota += " (makan " + PIECE_EMOJI.get(captured, captured) + ")"
+    st.session_state.chess_history.append("Hayden (Hitam): " + nota)
+    st.session_state.chess_turn = "white"
+    if chess_king_hilang(board, True):
+        st.session_state.chess_game_over = "Alaa, Hayden menang. King kau dah kena makan. Cuba lagi, jangan give up!"
+        st.session_state.chess_msg = "Hayden menang kali ni. Tekan Main Semula."
+    elif chess_king_hilang(board, False):
+        st.session_state.chess_game_over = "KAU MENANG! Kau makan king Hayden! Power gila!"
+    else:
+        komen = random.choice(["Hmm, jalan kau tu okay la. Giliran aku pulak.", "Eh, pandai pulak kau main. Cuba tahan ni.", "Nice move! Tapi aku lagi laju.", "Ooo, kau main betul-betul eh. Okay aku serius dah.", "Jalan tu bahaya sikit, tapi aku boleh handle."])
+        st.session_state.chess_msg = komen + " Giliran kau (Putih)."
 
 def load_topik_group():
     if not os.path.exists("topik_group.json"):
@@ -721,8 +895,18 @@ st.sidebar.write("Umur: " + str(st.session_state.umur_pengguna))
 
 if st.session_state.is_premium:
     st.sidebar.write("---")
+    st.sidebar.subheader("🎮 MAIN / BORAK")
+    # PREMIUM BOLEH PILIH CHAT ATAU CHESS
+    pilih_main = st.sidebar.radio("Kau nak buat apa?", ["💬 Borak dengan Hayden", "♟️ Main Chess lawan Hayden"], key="pilih_chess_sidebar")
+    st.session_state.chess_mode = ("Chess" in pilih_main)
+    if st.session_state.chess_mode:
+        st.sidebar.success("Chess Mode ON - Kau Putih, Hayden Hitam")
+        if st.sidebar.button("🔄 Main Semula Chess"):
+            chess_init()
+            st.rerun()
+    st.sidebar.write("---")
     st.sidebar.subheader("👑 PREMIUM KHUSUS")
-    st.sidebar.success("Gemini 2 + Cloudflare - KHUSUS KAU")
+    st.sidebar.success("Gemini 2 + Cloudflare + Chess")
     st.sidebar.write("API sekarang: " + st.session_state.last_api_pakai)
     st.sidebar.write("---")
     st.sidebar.subheader("🤖 AUTO MODE HAYDEN")
@@ -771,10 +955,15 @@ else:
     _, baki_hari2 = check_user_aktif(st.session_state.nama_pengguna)
     st.sidebar.write("Bayar: Aktif lagi " + str(baki_hari2) + " hari")
     st.sidebar.write("---")
+    st.sidebar.subheader("♟️ CHESS - PREMIUM JE")
+    st.sidebar.write("Chess lawan Hayden ni untuk Premium je we.")
+    st.sidebar.write("Upgrade RM5, terus boleh main chess + Gemini 2 + Cloudflare.")
+    st.sidebar.write("---")
     st.sidebar.subheader("🚀 UPGRADE TO PREMIUM")
-    st.sidebar.write("Biasa pakai Gemini 1 je. Premium dapat Gemini 2 + Cloudflare!")
+    st.sidebar.write("Biasa pakai Gemini 1 je. Premium dapat Gemini 2 + Cloudflare + Chess!")
     st.sidebar.write("✅ KHUSUS Gemini 2 - Lagi pandai")
     st.sidebar.write("✅ KHUSUS Cloudflare - 10,000 sehari")
+    st.sidebar.write("✅ KHUSUS Chess - Main lawan Hayden")
     st.sidebar.write("✅ Soalan Unlimited")
     st.sidebar.write("✅ Ingat Kau - Hayden ingat borak lepas")
     st.sidebar.write("✅ Auto Mode - Tukar sendiri ikut soalan")
@@ -892,7 +1081,7 @@ if IS_ADMIN:
         mode = st.sidebar.radio("Masuk mana?", ["Group Chat", "AI Biasa"], key="admin_mode_radio")
 
 st.sidebar.write("---")
-if mode == "AI Biasa":
+if mode == "AI Biasa" and not st.session_state.chess_mode:
     st.sidebar.write("TOPIK BIASA KAU")
     if st.sidebar.button("+ Borak Baru"):
         st.session_state.chat_biasa = []
@@ -907,12 +1096,13 @@ if mode == "AI Biasa":
     if st.session_state.topik_biasa:
         st.sidebar.write("Sedang borak: " + st.session_state.topik_biasa[:40])
 else:
-    st.sidebar.write("TOPIK GROUP")
-    tg = load_topik_group()
-    if tg.get("topik"):
-        st.sidebar.write("Sedang borak: " + tg.get("topik", "")[:40])
-    for t in reversed(st.session_state.senarai_topik_group[-10:]):
-        st.sidebar.write(" " + t[:30])
+    if mode == "Group Chat":
+        st.sidebar.write("TOPIK GROUP")
+        tg = load_topik_group()
+        if tg.get("topik"):
+            st.sidebar.write("Sedang borak: " + tg.get("topik", "")[:40])
+        for t in reversed(st.session_state.senarai_topik_group[-10:]):
+            st.sidebar.write(" " + t[:30])
 
 LIMIT = 150
 HARI = str(date.today())
@@ -1144,7 +1334,6 @@ def tanya_sambanova(q, mode_chat):
     return None
 
 def tanya_cloudflare(q, mode_chat):
-    # KHUSUS PREMIUM JE - BIASA TERUS RETURN NONE
     if not st.session_state.get("is_premium", False):
         return None
     if not ADA_CF:
@@ -1182,7 +1371,6 @@ def tanya_cohere(q, mode_chat):
 
 def tanya_api(q, mode_chat):
     is_prem = st.session_state.get("is_premium", False)
-    # 1. GEMINI - Premium dapat Gemini 2 dulu, Biasa dapat Gemini 1 je
     if ADA_API:
         dah = load_model_ok()
         for key in GEMINI_KEYS:
@@ -1211,28 +1399,22 @@ def tanya_api(q, mode_chat):
                             return txt, gm
                 except:
                     continue
-    # 2. KHUSUS PREMIUM - CLOUDFLARE TERUS LEPAS GEMINI 2
     if is_prem:
         j = tanya_cloudflare(q, mode_chat)
         if j:
             return j, "Cloudflare"
-    # 3. GROQ - Semua dapat
     j = tanya_groq(q, mode_chat)
     if j:
         return j, "Groq"
-    # 4. OPENROUTER
     j = tanya_openrouter(q, mode_chat)
     if j:
         return j, "OpenRouter"
-    # 5. MISTRAL
     j = tanya_mistral(q, mode_chat)
     if j:
         return j, "Mistral"
-    # 6. SAMBANOVA
     j = tanya_sambanova(q, mode_chat)
     if j:
         return j, "SambaNova"
-    # 7. COHERE
     j = tanya_cohere(q, mode_chat)
     if j:
         return j, "Cohere"
@@ -1254,7 +1436,6 @@ def buat_gambar_nano(prompt_gambar):
     if not ADA_API:
         return None
     prompt_baru = bina_prompt_gambar(prompt_gambar)
-    # Lukis gambar pun ikut Premium - Premium guna Gemini 2, Biasa guna Gemini 1
     for key in GEMINI_KEYS:
         try:
             url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent?key=" + key
@@ -1375,6 +1556,88 @@ def hayden_reply(q_raw, nama, mode_chat="biasa"):
         simpan_memory(nama, q, j, st.session_state.topik_biasa if mode_chat != "group" else "")
         return j
     return "Semua API dah habis. Cuba lagi esok, atau admin tambah key baru."
+
+# ===== UI CHESS - PREMIUM JE =====
+if st.session_state.get("is_premium", False) and st.session_state.get("chess_mode", False) and mode == "AI Biasa":
+    st.subheader("♟️ Chess - Kau (Putih) lawan Hayden (Hitam)")
+    st.write("Cara main: Tekan buah putih kau, lepas tu tekan kotak hijau nak pergi. Pawn sampai hujung auto jadi Queen.")
+    if st.session_state.chess_board is None:
+        chess_init()
+    board = st.session_state.chess_board
+    st.info("Hayden: " + st.session_state.chess_msg)
+    if st.session_state.chess_game_over:
+        st.success(st.session_state.chess_game_over)
+        if st.button("🔄 Main Semula", key="chess_restart_main"):
+            chess_init()
+            st.rerun()
+    # Papan
+    files_label = ["a","b","c","d","e","f","g","h"]
+    st.write("   " + "  ".join(files_label))
+    selected = st.session_state.chess_selected
+    legal_dests = []
+    if selected:
+        legal_dests = chess_moves_for_piece(board, selected[0], selected[1])
+    for r in range(8):
+        cols = st.columns(8)
+        for c in range(8):
+            p = board[r][c]
+            emoji = PIECE_EMOJI.get(p, " ")
+            is_sel = (selected == (r, c))
+            is_dest = (r, c) in legal_dests
+            is_dark = (r + c) % 2 == 1
+            label = emoji if p != "" else ("·" if not is_dest else "🟢")
+            if is_sel:
+                label = "✅" + emoji
+            elif is_dest:
+                label = "🟢" + (emoji if p != "" else "")
+            # Warna kotak - guna text je sebab button tak boleh warna
+            if cols[c].button(label, key=f"chess_{r}_{c}", use_container_width=True):
+                if st.session_state.chess_game_over:
+                    pass
+                elif selected is None:
+                    # Pilih buah putih je
+                    if p != "" and chess_is_white(p) and st.session_state.chess_turn == "white":
+                        st.session_state.chess_selected = (r, c)
+                        st.session_state.chess_msg = "Kau pilih " + emoji + " kat " + files_label[c] + str(8-r) + ". Sekarang tekan kotak hijau nak pergi."
+                        st.rerun()
+                    elif p != "" and chess_is_black(p):
+                        st.session_state.chess_msg = "Tu buah Hayden la we, pilih buah putih kau."
+                        st.rerun()
+                else:
+                    if (r, c) in legal_dests:
+                        # Jalan kau
+                        captured = chess_do_move(board, selected, (r, c))
+                        files = "abcdefgh"
+                        nota = files[selected[1]] + str(8-selected[0]) + " -> " + files[c] + str(8-r)
+                        if captured != "":
+                            nota += " (makan " + PIECE_EMOJI.get(captured, captured) + ")"
+                        st.session_state.chess_history.append("Kau (Putih): " + nota)
+                        st.session_state.chess_selected = None
+                        st.session_state.chess_turn = "black"
+                        if chess_king_hilang(board, False):
+                            st.session_state.chess_game_over = "KAU MENANG! Kau makan king Hayden! Power gila!"
+                            st.session_state.chess_msg = "Kau menang!"
+                        else:
+                            # Hayden jalan terus
+                            chess_hayden_move()
+                        st.rerun()
+                    elif p != "" and chess_is_white(p):
+                        # Tukar pilih buah lain
+                        st.session_state.chess_selected = (r, c)
+                        st.rerun()
+                    else:
+                        st.session_state.chess_selected = None
+                        st.session_state.chess_msg = "Tak boleh pergi situ. Pilih buah lain."
+                        st.rerun()
+    st.write("---")
+    st.write("**Sejarah Jalan:**")
+    for h in st.session_state.chess_history[-15:]:
+        st.write("- " + h)
+    if st.button("🏳️ Mengalah / Main Semula", key="chess_giveup"):
+        chess_init()
+        st.rerun()
+    st.stop()
+
 if mode == "Group Chat":
     st.subheader("Group Chat - Adam dan Acap je")
     if st.session_state.nama == "":
@@ -1431,7 +1694,7 @@ else:
         st.stop()
     if st.session_state.topik_biasa:
         st.write("Topik: " + st.session_state.topik_biasa)
-    st.write("👑 PREMIUM - KHUSUS Gemini 2 + Cloudflare - UNLIMITED" if st.session_state.is_premium else "Baki soalan kau hari ni: " + str(baki) + " / 150")
+    st.write("👑 PREMIUM - KHUSUS Gemini 2 + Cloudflare + Chess - UNLIMITED" if st.session_state.is_premium else "Baki soalan kau hari ni: " + str(baki) + " / 150")
     for idx, m in enumerate(st.session_state.chat_biasa):
         with st.chat_message(m["role"]):
             if m["text"].startswith("[GAMBAR]"):
