@@ -9,8 +9,8 @@ except:
 st.set_page_config(page_title="Hayden AI", initial_sidebar_state="expanded")
 FAIL_USERS="name_and_age_user.json"; FAIL_LOCK="lock_group.json"; FAIL_KOD="kod.json"; FAIL_MEMORY="memory.json"
 cookie_mgr = CookieManager() if ADA_COOKIE else None
-# ===== ADMIN - JANGAN TUNJUK KAT UI, ADMIN JE TAU =====
-# Adam = A , Acap = B  <- kod belakang nama admin
+# ===== ADMIN - ADMIN JE TAU, JANGAN TUNJUK KAT UI =====
+# Adam = A , Acap = B <- kod belakang nama
 ADMIN_KOD={"adam":"A","acap":"B"}
 # Kod pembayaran khas admin - admin je tau
 ADMIN_KOD_KHAS="170511"
@@ -42,7 +42,6 @@ def get_jenis_user(nama):
     return "BIASA"
 def guna_kod(kod_input,nama):
     kod_input=kod_input.strip().upper(); semua=load_kod()
-    # Block user biasa dari guna kod admin - A, B, dan kod khas admin
     if kod_input=="A" or kod_input=="B" or kod_input==ADMIN_KOD_KHAS: return False,"Kod tu kod khas ADMIN je, user biasa tak boleh guna.","BIASA"
     if kod_input not in semua: return False,"Kod ni tak wujud. Check balik huruf dia.","BIASA"
     info=semua[kod_input]
@@ -143,10 +142,7 @@ def padam_cookie():
     if not ADA_COOKIE: return
     try: cookie_mgr.delete("hayden_nama"); cookie_mgr.delete("hayden_umur"); cookie_mgr.delete("hayden_jenis")
     except: pass
-def check_admin_lepas(nama_bersih, kod_bersih):
-    # ADMIN LEPAS KALAU: kod belakang nama dia (A/B) ATAU kod khas admin
-    # Adam -> A atau 170511, Acap -> B atau 170511
-    # Juga terima gabungan macam A170511 / 170511A kalau kitorang taip sekali
+def check_admin_lepas(nama_bersih,kod_bersih):
     n=nama_bersih.lower().strip(); k=kod_bersih.strip().upper()
     if n not in ADMIN_KOD: return False
     kod_belakang=ADMIN_KOD[n]
@@ -215,12 +211,10 @@ if not st.session_state.profile_done:
         elif umur_in<=0: st.error("Umur kena isi betul")
         elif umur_in<13: st.error("Kena 13 ke atas baru boleh borak.")
         else:
-            # ===== ADMIN - LEPAS KALAU KOD BELAKANG (A/B) ATAU KOD KHAS - FREE, TAK PAYAH BAYAR =====
             if nama_bersih.lower() in ADMIN_KOD:
                 if check_admin_lepas(nama_bersih, kod_bersih):
                     st.session_state.nama_pengguna=nama_bersih; st.session_state.umur_pengguna=int(umur_in); st.session_state.is_premium=True; save_user(nama_bersih,int(umur_in)); st.session_state.profile_done=True; st.session_state.cookie_dibaca=True; simpan_cookie(nama_bersih,int(umur_in),365,"PREMIUM"); st.success("Selamat datang bos! Admin FREE, lepas. Lepas ni tak payah isi lagi dah."); time.sleep(0.5); st.rerun()
-                else:
-                    st.error("Kod Admin salah! Adam isi kod belakang dia, Acap isi kod belakang dia, atau isi kod khas admin.")
+                else: st.error("Kod Admin salah! Adam isi kod belakang dia, Acap isi kod belakang dia, atau isi kod khas admin.")
             else:
                 aktif,baki_hari=check_user_aktif(nama_bersih)
                 if aktif:
