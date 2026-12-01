@@ -21,6 +21,7 @@ st.set_page_config(page_title="Hayden AI", initial_sidebar_state="expanded")
 FAIL_USERS = "name_and_age_user.json"
 FAIL_LOCK = "lock_group.json"
 FAIL_KOD = "kod.json"
+FAIL_MEMORY = "memory.json"
 if ADA_COOKIE:
     cookie_mgr = CookieManager()
 else:
@@ -94,6 +95,46 @@ def pecah_nama_kod(teks):
         return nama.strip(), kod.strip()
     else:
         return teks, ""
+
+# 1. MEMORY PREMIUM - INGAT KAU
+def load_memory():
+    if not os.path.exists(FAIL_MEMORY):
+        return {}
+    try:
+        with open(FAIL_MEMORY, "r") as f:
+            return json.load(f)
+    except:
+        return {}
+def save_memory(d):
+    with open(FAIL_MEMORY, "w") as f:
+        json.dump(d, f)
+def simpan_memory(nama, soalan, jawapan, topik=""):
+    if not st.session_state.get("is_premium", False):
+        return
+    semua = load_memory()
+    key = nama.lower().strip()
+    if key not in semua:
+        semua[key] = {"nama": nama, "chat": [], "topik_lama": [], "cara_cakap": "", "last_borak": 0}
+    semua[key]["chat"].append({"q": soalan[:200], "a": jawapan[:300], "masa": time.time(), "topik": topik})
+    if topik and topik not in semua[key]["topik_lama"]:
+        semua[key]["topik_lama"].append(topik)
+    semua[key]["chat"] = semua[key]["chat"][-30:]
+    semua[key]["topik_lama"] = semua[key]["topik_lama"][-10:]
+    semua[key]["last_borak"] = time.time()
+    save_memory(semua)
+def dapat_memory_text(nama):
+    if not st.session_state.get("is_premium", False):
+        return ""
+    semua = load_memory()
+    data = semua.get(nama.lower().strip(), None)
+    if not data or not data.get("chat"):
+        return ""
+    teks = "MEMORY PREMIUM - Kau pernah borak dengan user ni sebelum ni. Topik lama dia: " + ", ".join(data.get("topik_lama", [])[-5:]) + ". "
+    teks += "Borak lepas: "
+    for c in data.get("chat", [])[-3:]:
+        teks += "User: " + c.get("q","") + " | Hayden jawab: " + c.get("a","")[:100] + ". "
+    teks += "Guna memory ni supaya kau nampak macam ingat dia. Jangan ulang cakap 'sebagai AI'. Teruskan borak macam kawan lama. "
+    return teks
 
 def dapat_kunci():
     try:
@@ -248,8 +289,14 @@ if "gambar_backup" not in st.session_state:
     st.session_state.gambar_backup = {}
 if "cookie_dibaca" not in st.session_state:
     st.session_state.cookie_dibaca = False
+# 2. MODE HAYDEN - PREMIUM JE
+if "mode_hayden" not in st.session_state:
+    st.session_state.mode_hayden = "Biasa"
+# 3. HOMEWORK MODE
+if "homework_on" not in st.session_state:
+    st.session_state.homework_on = False
 
-# WARNA CERAH - BIASA BIRU CERAH, PREMIUM BIRU CERAH + PURPLE CERAH, TAK GELAP
+# WARNA CERAH - BIASA BIRU CERAH, PREMIUM BIRU CERAH + PURPLE CERAH
 if st.session_state.get("is_premium", False):
     st.markdown("""<style>
     [data-testid="stAppViewContainer"]{background: linear-gradient(135deg, #6aa5ff 0%, #7b8cff 30%, #9a7bff 60%, #b18cff 100%) !important;}
@@ -319,8 +366,8 @@ if ADA_COOKIE and not st.session_state.profile_done and not st.session_state.coo
 
 if not st.session_state.profile_done:
     st.subheader("Hai, aku Hayden AI")
-    st.write("**BIASA:** Biru Biasa - RM1 Seminggu / RM2 2 Minggu / RM3 3 Minggu")
-    st.write("**PREMIUM 👑:** Biru Cerah + Purple Cerah - RM5 Seminggu / RM10 Sebulan - Unlimited")
+    st.write("**BIASA:** Biru Cerah - RM1 Seminggu / RM2 2 Minggu / RM3 3 Minggu")
+    st.write("**PREMIUM 👑:** Biru Cerah + Purple Cerah - RM5 Seminggu / RM10 Sebulan - Unlimited + Ingat Kau + Mode Hayden + Homework Mode")
     st.write("Cara masuk: Tulis nama + kod sekali.")
     st.write("Biasa: Ali HAYDEN-A1B2 | Premium: Ali PREMIUM-A1B2")
     nama_kod_in = st.text_input("Nama + Kod:", placeholder="Contoh: Ali HAYDEN-A1B2")
@@ -397,7 +444,11 @@ if st.session_state.nama_pengguna.lower() not in ADMIN_KOD:
         st.stop()
 
 if st.session_state.is_premium:
-    st.caption("👑 PREMIUM | Hayden rasa: " + st.session_state.mood_hayden + " | Kau: " + st.session_state.nama_pengguna)
+    st.caption("👑 PREMIUM | Mode: " + st.session_state.mode_hayden + " | Homework: " + ("ON" if st.session_state.homework_on else "OFF") + " | Kau: " + st.session_state.nama_pengguna)
+    # Tunjuk memory kalau ada
+    mem = load_memory().get(st.session_state.nama_pengguna.lower().strip(), {})
+    if mem.get("chat"):
+        st.caption("Aku ingat kau! Last kita borak pasal: " + ", ".join(mem.get("topik_lama", [])[-2:]))
 else:
     st.caption("BIASA | Hayden rasa: " + st.session_state.mood_hayden + " | Kau: " + st.session_state.nama_pengguna)
 
@@ -570,8 +621,6 @@ def pekerja_check_api():
                 return True
     st.session_state.api_status = "TAK BERSAMBUNG"
     return False
-
-# SISTEM UPGRADE SENDIRI SETIAP HARI
 def upgrade_sendiri_harian():
     fail_upgrade = "last_upgrade.json"
     hari_ni = str(date.today())
@@ -619,6 +668,39 @@ if st.session_state.nama_pengguna.lower() in ADMIN_KOD:
     st.sidebar.success("ADMIN - FREE - PREMIUM")
 elif st.session_state.is_premium:
     st.sidebar.success("👑 PREMIUM - UNLIMITED")
+    # 2. MODE HAYDEN - PREMIUM JE
+    st.sidebar.write("---")
+    st.sidebar.subheader("🎭 MODE HAYDEN")
+    mode_baru = st.sidebar.radio("Pilih perangai Hayden:", ["Biasa", "Garang 🔥", "Manja 🥺", "Lawak 😂", "Serius 🧐", "Cikgu 👨‍🏫"])
+    if mode_baru != st.session_state.mode_hayden:
+        st.session_state.mode_hayden = mode_baru
+        st.rerun()
+    st.sidebar.write("Mode sekarang: " + st.session_state.mode_hayden)
+    # 3. HOMEWORK MODE
+    st.sidebar.write("---")
+    st.sidebar.subheader("📚 HOMEWORK MODE")
+    hw = st.sidebar.toggle("ON Homework Mode", value=st.session_state.homework_on)
+    if hw != st.session_state.homework_on:
+        st.session_state.homework_on = hw
+        st.rerun()
+    if st.session_state.homework_on:
+        st.sidebar.success("Homework ON - Jawab step by step")
+        st.sidebar.write("Taip je soalan sekolah kau, contoh: 'tolong buat karangan pasal kucing' atau 'selesaikan 2x + 3 = 9'")
+    else:
+        st.sidebar.write("Homework OFF - Borak biasa je")
+    # MEMORY INFO
+    st.sidebar.write("---")
+    st.sidebar.subheader("🧠 MEMORY KAU")
+    mem2 = load_memory().get(st.session_state.nama_pengguna.lower().strip(), {})
+    st.sidebar.write("Aku ingat " + str(len(mem2.get("chat", []))) + " borak kau")
+    if mem2.get("topik_lama"):
+        st.sidebar.write("Topik kau: " + ", ".join(mem2.get("topik_lama", [])[-3:]))
+    if st.sidebar.button("Padam Memory Aku"):
+        semua_m = load_memory()
+        if st.session_state.nama_pengguna.lower().strip() in semua_m:
+            del semua_m[st.session_state.nama_pengguna.lower().strip()]
+            save_memory(semua_m)
+        st.rerun()
 else:
     _, baki_hari2 = check_user_aktif(st.session_state.nama_pengguna)
     st.sidebar.write("Bayar: Aktif lagi " + str(baki_hari2) + " hari")
@@ -626,7 +708,9 @@ else:
     st.sidebar.subheader("🚀 UPGRADE TO PREMIUM")
     st.sidebar.write("Biasa 150 soalan je sehari. Premium UNLIMITED!")
     st.sidebar.write("✅ Soalan Unlimited")
-    st.sidebar.write("✅ Jawapan lagi panjang & pandai")
+    st.sidebar.write("✅ Ingat Kau - Hayden ingat borak lepas")
+    st.sidebar.write("✅ Mode Hayden - Garang / Manja / Lawak / Serius / Cikgu")
+    st.sidebar.write("✅ Homework Mode - Jawab step by step")
     st.sidebar.write("✅ Lukis gambar unlimited")
     st.sidebar.write("✅ Background Biru Cerah + Purple Cerah")
     st.sidebar.write("RM5 Seminggu | RM10 Sebulan")
@@ -828,12 +912,41 @@ def ubah_mood(e):
     if e == "maaf_user":
         st.session_state.mood_hayden = "gembira"
         st.session_state.mood_score = 100
+# 2. PROMPT IKUT MODE
+def dapat_prompt_mode():
+    m = st.session_state.get("mode_hayden", "Biasa")
+    if not st.session_state.get("is_premium", False):
+        return "Jawab Melayu rojak mesra, pendek. "
+    if "Garang" in m:
+        return "Kau Hayden mode GARANG. Cakap tegas, direct, pedas sikit tapi tak maki, macam abang garang yang sayang adik. Jangan lembut sangat. "
+    if "Manja" in m:
+        return "Kau Hayden mode MANJA. Cakap manja, lembut, banyak 'alaa', 'ye ke', 'hehe', macam kawan manja. Mesra sangat. "
+    if "Lawak" in m:
+        return "Kau Hayden mode LAWAK. Setiap jawapan selit lawak, roasting manja, buat orang gelak. Jangan serius sangat. "
+    if "Serius" in m:
+        return "Kau Hayden mode SERIUS. Jawab tepat, formal sikit, tak ada lawak, straight to point, macam cikgu disiplin. "
+    if "Cikgu" in m:
+        return "Kau Hayden mode CIKGU. Ajar macam cikgu baik, sabar, terangkan slow-slow, bagi contoh, tanya balik 'faham tak?' "
+    return "Jawab Melayu rojak mesra, pendek. "
+# 3. KESAN HOMEWORK KE TAK
+def kesan_homework(q):
+    if not st.session_state.get("is_premium", False):
+        return False
+    if st.session_state.get("homework_on", False):
+        return True
+    s = q.lower()
+    kata = ["karangan", "esei", "essay", "kerja sekolah", "homework", "latihan", "soalan matematik", "selesaikan", "persamaan", "sains", "sejarah", "bm ", "bi ", "matematik", "add math", "fizik", "kimia", "tolong buat", "ajar aku", "macam mana nak jawab"]
+    for k in kata:
+        if k in s:
+            return True
+    return False
 def buat_prompt(q, mode_chat):
     nama_u = st.session_state.nama_pengguna
     umur_u = st.session_state.umur_pengguna
     intro = "Pengguna bernama " + nama_u + ", umur " + str(umur_u) + " tahun. "
     if st.session_state.is_premium:
         intro += "Ini pengguna PREMIUM VIP, layan dia lagi best, jawapan lagi panjang dan pandai. "
+        intro += dapat_memory_text(nama_u)
     if mode_chat == "group":
         tg = load_topik_group()
         topik = tg.get("topik", "")
@@ -856,7 +969,12 @@ def buat_prompt(q, mode_chat):
     base += "Bezakan jenis soalan: berapa=jumlah, kenapa=sebab, siapa=orang, bila=masa, mana=tempat, macam mana=cara, apa=benda. "
     base += "Kalau TANYA siapa cipta kau, jawab: Aku dicipta oleh bos aku, Adam. Assistant dia Acap. "
     base += "Kalau TAK TANYA, JANGAN sebut nama dorang. "
-    base += "Jawab Melayu rojak mesra, pendek. Soalan baru: "
+    # Homework prompt khas
+    if kesan_homework(q) and st.session_state.get("is_premium", False):
+        base += "INI HOMEWORK MODE PREMIUM. Jangan bagi jawapan terus je. Ajar STEP BY STEP: 1. Apa soalan nak, 2. Cara fikir, 3. Jalan kira / isi, 4. Jawapan akhir, 5. Tanya 'faham tak? Nak aku terangkan lagi?'. Kalau karangan, bagi pendahuluan + isi 3 perenggan + penutup, ayat senang faham, boleh terus salin. Kalau matematik, tunjuk setiap langkah kira, jangan lompat. "
+    else:
+        base += dapat_prompt_mode()
+    base += "Soalan baru: "
     base += q
     return base
 def tanya_groq(q, mode_chat):
@@ -865,7 +983,7 @@ def tanya_groq(q, mode_chat):
     for groq_key in GROQ_KEYS:
         try:
             url = "https://api.groq.com/openai/v1/chat/completions"
-            body = {"model": "llama-3.3-70b-versatile", "messages": [{"role": "user", "content": buat_prompt(q, mode_chat)}], "temperature": 0.7, "max_tokens": 1000 if st.session_state.is_premium else 500}
+            body = {"model": "llama-3.3-70b-versatile", "messages": [{"role": "user", "content": buat_prompt(q, mode_chat)}], "temperature": 0.7, "max_tokens": 1500 if st.session_state.is_premium else 500}
             req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), headers={"Content-Type": "application/json", "Authorization": "Bearer " + groq_key}, method="POST")
             with urllib.request.urlopen(req, timeout=25) as res:
                 data = json.loads(res.read().decode("utf-8"))
@@ -909,7 +1027,7 @@ def tanya_api(q, mode_chat):
     st.session_state.api_status = "TAK BERSAMBUNG"
     return None, ""
 
-# PELUKIS - NANO + FLUX, DUA-DUA PAKAI PROMPT KUAT YANG SAMA, IKUT ARAHAN
+# PELUKIS - NANO + FLUX
 def bina_prompt_gambar(prompt_asal):
     p_bersih = prompt_asal.replace("version", "").replace("versi", "")
     return (
@@ -1007,18 +1125,19 @@ def hayden_reply(q_raw, nama, mode_chat="biasa"):
         return "[GAMBAR]" + q
     if ("siapa" in s or "sapa" in s or "sape" in s) and ("cipta" in s or "buat kau" in s or "bos" in s):
         return "Aku dicipta oleh bos aku, Adam. Assistant dia Acap."
-    if re.search(r'\d', q) and ("kira" in s or "+" in s or "-" in s or "*" in s or "/" in s):
+    if re.search(r'\d', q) and ("kira" in s or "+" in s or "-" in s or "*" in s or "/" in s) and not kesan_homework(q):
         h = kira(q)
         if h:
             return "Kalkulator jawab: " + h
     ingat = cari_dalam_otak(q, mode_chat)
-    if ingat:
+    if ingat and not kesan_homework(q):
         if mode_chat == "group":
             tg = load_topik_group()
             save_topik_group(tg.get("topik", ""), q, ingat["jawapan"])
         else:
             st.session_state.last_soalan_biasa = q
             st.session_state.last_jawapan_biasa = ingat["jawapan"]
+        simpan_memory(nama, q, ingat["jawapan"], st.session_state.topik_biasa)
         return ingat["jawapan"]
     j, gm_ok = tanya_api(q, mode_chat)
     if j:
@@ -1036,6 +1155,7 @@ def hayden_reply(q_raw, nama, mode_chat="biasa"):
             st.session_state.last_soalan_biasa = q
             st.session_state.last_jawapan_biasa = j
         pekerja_belajar(q, j, random.randint(1,1000000), mode_chat)
+        simpan_memory(nama, q, j, st.session_state.topik_biasa if mode_chat != "group" else "")
         return j
     return "Gemini dengan Groq dua-dua tak sambung. Check kat tepi tu."
 if mode == "Group Chat":
@@ -1095,6 +1215,20 @@ else:
     if st.session_state.topik_biasa:
         st.write("Topik: " + st.session_state.topik_biasa)
     st.write("👑 PREMIUM - Soalan UNLIMITED" if st.session_state.is_premium else "Baki soalan kau hari ni: " + str(baki) + " / 150")
+    # Button cepat untuk Premium
+    if st.session_state.is_premium:
+        c1, c2, c3 = st.columns(3)
+        if c1.button("📚 Homework Mode: " + ("ON" if st.session_state.homework_on else "OFF")):
+            st.session_state.homework_on = not st.session_state.homework_on
+            st.rerun()
+        if c2.button("🎭 Mode: " + st.session_state.mode_hayden):
+            st.rerun()
+        if c3.button("🧠 Aku Ingat Kau"):
+            memx = load_memory().get(st.session_state.nama_pengguna.lower().strip(), {})
+            if memx.get("chat"):
+                st.info("Aku ingat kau borak pasal: " + ", ".join(memx.get("topik_lama", [])[-3:]))
+            else:
+                st.info("Belum ada memory lagi, borak dulu dengan aku, esok aku ingat.")
     for idx, m in enumerate(st.session_state.chat_biasa):
         with st.chat_message(m["role"]):
             if m["text"].startswith("[GAMBAR]"):
