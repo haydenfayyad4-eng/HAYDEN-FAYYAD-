@@ -9,8 +9,11 @@ except:
 st.set_page_config(page_title="Hayden AI", initial_sidebar_state="expanded")
 FAIL_USERS="name_and_age_user.json"; FAIL_LOCK="lock_group.json"; FAIL_KOD="kod.json"; FAIL_MEMORY="memory.json"
 cookie_mgr = CookieManager() if ADA_COOKIE else None
-# ===== KOD KHAS ADMIN - HANYA ADMIN TAU, JANGAN TUNJUK KAT UI =====
-ADMIN_KOD={"adam":"170511","acap":"170511"}
+# ===== ADMIN - JANGAN TUNJUK KAT UI, ADMIN JE TAU =====
+# Adam = A , Acap = B  <- kod belakang nama admin
+ADMIN_KOD={"adam":"A","acap":"B"}
+# Kod pembayaran khas admin - admin je tau
+ADMIN_KOD_KHAS="170511"
 def load_kod():
     if not os.path.exists(FAIL_KOD): return {}
     try:
@@ -39,8 +42,8 @@ def get_jenis_user(nama):
     return "BIASA"
 def guna_kod(kod_input,nama):
     kod_input=kod_input.strip().upper(); semua=load_kod()
-    # Kalau user biasa try guna kod admin, block terus - tapi jangan tulis kod tu kat sini untuk user nampak
-    if kod_input in ADMIN_KOD.values(): return False,"Kod tu kod khas ADMIN je, user biasa tak boleh guna.","BIASA"
+    # Block user biasa dari guna kod admin - A, B, dan kod khas admin
+    if kod_input=="A" or kod_input=="B" or kod_input==ADMIN_KOD_KHAS: return False,"Kod tu kod khas ADMIN je, user biasa tak boleh guna.","BIASA"
     if kod_input not in semua: return False,"Kod ni tak wujud. Check balik huruf dia.","BIASA"
     info=semua[kod_input]
     if info.get("status")=="DAH GUNA": return False,"Kod ni DAH TERBAKAR! Dah digunakan oleh "+info.get("used_by","")+". Beli kod baru.","BIASA"
@@ -140,6 +143,18 @@ def padam_cookie():
     if not ADA_COOKIE: return
     try: cookie_mgr.delete("hayden_nama"); cookie_mgr.delete("hayden_umur"); cookie_mgr.delete("hayden_jenis")
     except: pass
+def check_admin_lepas(nama_bersih, kod_bersih):
+    # ADMIN LEPAS KALAU: kod belakang nama dia (A/B) ATAU kod khas admin
+    # Adam -> A atau 170511, Acap -> B atau 170511
+    # Juga terima gabungan macam A170511 / 170511A kalau kitorang taip sekali
+    n=nama_bersih.lower().strip(); k=kod_bersih.strip().upper()
+    if n not in ADMIN_KOD: return False
+    kod_belakang=ADMIN_KOD[n]
+    if k==kod_belakang: return True
+    if k==ADMIN_KOD_KHAS: return True
+    if k==kod_belakang+ADMIN_KOD_KHAS: return True
+    if k==ADMIN_KOD_KHAS+kod_belakang: return True
+    return False
 for k,v in [("profile_done",False),("nama_pengguna",""),("umur_pengguna",0),("is_premium",False),("mood_hayden","gembira"),("mood_score",80),("group_ok",False),("nak_group",False),("nak_upgrade",False),("nama",""),("chat_biasa",[]),("api_status","Belum check"),("api_model",""),("api_error",""),("topik_biasa",""),("last_soalan_biasa",""),("last_jawapan_biasa",""),("senarai_topik_biasa",[]),("topik_aktif_biasa",""),("senarai_topik_group",[]),("gambar_backup",{}),("cookie_dibaca",False),("mode_hayden","Biasa"),("homework_on",False),("auto_mode_on",True),("mode_auto_sekarang","Biasa"),("last_api_pakai",""),("login_nama",""),("login_umur",0),("login_kod","")]:
     if k not in st.session_state: st.session_state[k]=v
 if st.session_state.get("is_premium",False):
@@ -182,9 +197,8 @@ if not st.session_state.profile_done:
     st.write("### 3️⃣ Kod Pembayaran")
     is_admin_nama = nama_in.strip().lower() in ADMIN_KOD
     if is_admin_nama:
-        st.info("👑 ADMIN dikesan - " + nama_in.strip() + " - Isi Kod Khas Admin kat bawah ni.")
-        # ADMIN - PASSWORD, SEMBUNYI, JANGAN TUNJUK KOD
-        kod_in = st.text_input("Kod Khas Admin:", value="", placeholder="Kod Khas Admin", type="password", key="input_kod_ADMIN")
+        st.info("👑 ADMIN dikesan - " + nama_in.strip() + " - Isi kod admin kau kat bawah ni, FREE, tak payah bayar.")
+        kod_in = st.text_input("Kod Admin (FREE):", value="", placeholder="Kod Admin", type="password", key="input_kod_ADMIN")
     else:
         st.write("User baru - isi kod kat sini. Kalau dah pernah aktif, biar kosong, tekan Mula Borak terus.")
         if nama_in.strip():
@@ -201,13 +215,12 @@ if not st.session_state.profile_done:
         elif umur_in<=0: st.error("Umur kena isi betul")
         elif umur_in<13: st.error("Kena 13 ke atas baru boleh borak.")
         else:
-            # ===== ADMIN - KOD KHAS, CHECK DALAM CODE JE, TAK TUNJUK KAT UI =====
+            # ===== ADMIN - LEPAS KALAU KOD BELAKANG (A/B) ATAU KOD KHAS - FREE, TAK PAYAH BAYAR =====
             if nama_bersih.lower() in ADMIN_KOD:
-                kod_admin_betul = ADMIN_KOD[nama_bersih.lower()]
-                if kod_bersih != kod_admin_betul:
-                    st.error("Kod Khas Admin salah!")
+                if check_admin_lepas(nama_bersih, kod_bersih):
+                    st.session_state.nama_pengguna=nama_bersih; st.session_state.umur_pengguna=int(umur_in); st.session_state.is_premium=True; save_user(nama_bersih,int(umur_in)); st.session_state.profile_done=True; st.session_state.cookie_dibaca=True; simpan_cookie(nama_bersih,int(umur_in),365,"PREMIUM"); st.success("Selamat datang bos! Admin FREE, lepas. Lepas ni tak payah isi lagi dah."); time.sleep(0.5); st.rerun()
                 else:
-                    st.session_state.nama_pengguna=nama_bersih; st.session_state.umur_pengguna=int(umur_in); st.session_state.is_premium=True; save_user(nama_bersih,int(umur_in)); st.session_state.profile_done=True; st.session_state.cookie_dibaca=True; simpan_cookie(nama_bersih,int(umur_in),365,"PREMIUM"); st.success("Selamat datang bos! Kod Admin betul. Lepas ni tak payah isi lagi dah."); time.sleep(0.5); st.rerun()
+                    st.error("Kod Admin salah! Adam isi kod belakang dia, Acap isi kod belakang dia, atau isi kod khas admin.")
             else:
                 aktif,baki_hari=check_user_aktif(nama_bersih)
                 if aktif:
