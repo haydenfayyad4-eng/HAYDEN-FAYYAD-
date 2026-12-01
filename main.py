@@ -17,7 +17,6 @@ except:
     ADA_COOKIE = False
 
 st.set_page_config(page_title="Hayden AI", initial_sidebar_state="expanded")
-st.title("Hayden AI 🤖")
 
 FAIL_USERS = "name_and_age_user.json"
 FAIL_LOCK = "lock_group.json"
@@ -40,10 +39,11 @@ def load_kod():
 def save_kod(d):
     with open(FAIL_KOD, "w") as f:
         json.dump(d, f)
-def buat_kod_baru(hari=14):
-    kod = "HAYDEN-" + "".join(random.choice(string.ascii_uppercase + string.digits) for _ in range(4))
+def buat_kod_baru(hari=14, jenis="BIASA"):
+    prefix = "PREMIUM-" if jenis == "PREMIUM" else "HAYDEN-"
+    kod = prefix + "".join(random.choice(string.ascii_uppercase + string.digits) for _ in range(4))
     semua = load_kod()
-    semua[kod] = {"status": "BELUM GUNA", "used_by": "", "created": time.time(), "expiry": 0, "hari": hari}
+    semua[kod] = {"status": "BELUM GUNA", "used_by": "", "created": time.time(), "expiry": 0, "hari": hari, "jenis": jenis}
     save_kod(semua)
     return kod
 def check_user_aktif(nama):
@@ -59,23 +59,32 @@ def check_user_aktif(nama):
                 info["status"] = "DAH EXPIRED"
                 save_kod(semua)
     return False, 0
+def get_jenis_user(nama):
+    if nama.lower().strip() in ADMIN_KOD:
+        return "PREMIUM"
+    semua = load_kod()
+    for kod, info in semua.items():
+        if info.get("used_by", "").lower() == nama.lower().strip() and info.get("status") == "DAH GUNA":
+            return info.get("jenis", "BIASA")
+    return "BIASA"
 def guna_kod(kod_input, nama):
     kod_input = kod_input.strip().upper()
     semua = load_kod()
     if kod_input not in semua:
-        return False, "Kod ni tak wujud. Check balik huruf dia."
+        return False, "Kod ni tak wujud. Check balik huruf dia.", "BIASA"
     info = semua[kod_input]
     if info.get("status") == "DAH GUNA":
-        return False, "Kod ni DAH TERBAKAR! Dah digunakan oleh " + info.get("used_by", "") + ". Beli kod baru."
+        return False, "Kod ni DAH TERBAKAR! Dah digunakan oleh " + info.get("used_by", "") + ". Beli kod baru.", "BIASA"
     if info.get("status") == "DAH EXPIRED":
-        return False, "Kod ni dah expired."
+        return False, "Kod ni dah expired.", "BIASA"
     hari = info.get("hari", 14)
+    jenis = info.get("jenis", "BIASA")
     info["status"] = "DAH GUNA"
     info["used_by"] = nama.strip()
     info["expiry"] = time.time() + (hari * 86400)
     semua[kod_input] = info
     save_kod(semua)
-    return True, "Ngam! Kod dah aktif untuk " + str(hari) + " hari."
+    return True, "Ngam! Kod " + jenis + " dah aktif untuk " + str(hari) + " hari.", jenis
 def pecah_nama_kod(teks):
     teks = teks.strip()
     parts = teks.split()
@@ -184,24 +193,25 @@ def check_spam(nama):
     st.session_state[key] = baru
     st.session_state[key].append(now)
     return len(st.session_state[key]) > 20
-
-def simpan_cookie(nama, umur, hari=365):
+def simpan_cookie(nama, umur, hari=365, jenis="BIASA"):
     if not ADA_COOKIE:
         return
     try:
         exp = datetime.now() + timedelta(days=hari)
         cookie_mgr.set("hayden_nama", nama, expires_at=exp, key="set_nama")
         cookie_mgr.set("hayden_umur", str(int(umur)), expires_at=exp, key="set_umur")
+        cookie_mgr.set("hayden_jenis", jenis, expires_at=exp, key="set_jenis")
     except:
         pass
 
-st.markdown("""<style>[data-testid="stDecoration"]{visibility:hidden !important;}[data-testid="stStatusWidget"]{visibility:hidden !important;}</style>""", unsafe_allow_html=True)
 if "profile_done" not in st.session_state:
     st.session_state.profile_done = False
 if "nama_pengguna" not in st.session_state:
     st.session_state.nama_pengguna = ""
 if "umur_pengguna" not in st.session_state:
     st.session_state.umur_pengguna = 0
+if "is_premium" not in st.session_state:
+    st.session_state.is_premium = False
 if "mood_hayden" not in st.session_state:
     st.session_state.mood_hayden = "gembira"
 if "mood_score" not in st.session_state:
@@ -210,6 +220,8 @@ if "group_ok" not in st.session_state:
     st.session_state.group_ok = False
 if "nak_group" not in st.session_state:
     st.session_state.nak_group = False
+if "nak_upgrade" not in st.session_state:
+    st.session_state.nak_upgrade = False
 if "nama" not in st.session_state:
     st.session_state.nama = ""
 if "chat_biasa" not in st.session_state:
@@ -237,6 +249,27 @@ if "gambar_backup" not in st.session_state:
 if "cookie_dibaca" not in st.session_state:
     st.session_state.cookie_dibaca = False
 
+# WARNA + TULISAN SEBELAH HAYDEN AI
+if st.session_state.get("is_premium", False):
+    st.markdown("""<style>
+    [data-testid="stAppViewContainer"]{background: linear-gradient(135deg, #0f0c29, #302b63, #7b2ff7) !important;}
+    [data-testid="stHeader"]{background: transparent !important;}
+    [data-testid="stSidebar"]{background: linear-gradient(180deg, #1a0f3d, #302b63) !important;}
+    [data-testid="stSidebar"] *{color: white !important;}
+    [data-testid="stDecoration"]{visibility:hidden !important;}
+    [data-testid="stStatusWidget"]{visibility:hidden !important;}
+    </style>""", unsafe_allow_html=True)
+    st.title("Hayden AI - PREMIUM 👑")
+else:
+    st.markdown("""<style>
+    [data-testid="stAppViewContainer"]{background: linear-gradient(135deg, #d6eaff, #eaf5ff, #cce7ff) !important;}
+    [data-testid="stHeader"]{background: transparent !important;}
+    [data-testid="stSidebar"]{background: #eaf5ff !important;}
+    [data-testid="stDecoration"]{visibility:hidden !important;}
+    [data-testid="stStatusWidget"]{visibility:hidden !important;}
+    </style>""", unsafe_allow_html=True)
+    st.title("Hayden AI - BIASA")
+
 def nama_pelik_ke(nama):
     n = nama.strip().lower()
     if n in ADMIN_KOD:
@@ -255,25 +288,26 @@ def nama_pelik_ke(nama):
         return "Nama tu pelik"
     return ""
 
-# BACA COOKIE - SEKALI JE, KALAU ADA TERUS MASUK, TAK TUNJUK LOGIN
 if ADA_COOKIE and not st.session_state.profile_done and not st.session_state.cookie_dibaca:
     try:
         time.sleep(0.5)
         c_nama = cookie_mgr.get("hayden_nama")
         c_umur = cookie_mgr.get("hayden_umur")
+        c_jenis = cookie_mgr.get("hayden_jenis")
         if c_nama and c_umur:
             aktif, _ = check_user_aktif(str(c_nama))
             if aktif:
                 st.session_state.nama_pengguna = str(c_nama)
                 st.session_state.umur_pengguna = int(float(str(c_umur)))
+                st.session_state.is_premium = (str(c_jenis) == "PREMIUM" or get_jenis_user(str(c_nama)) == "PREMIUM")
                 st.session_state.profile_done = True
                 st.session_state.cookie_dibaca = True
                 st.rerun()
             else:
-                # Kod dah habis - padam cookie, baru tunjuk login balik
                 try:
                     cookie_mgr.delete("hayden_nama")
                     cookie_mgr.delete("hayden_umur")
+                    cookie_mgr.delete("hayden_jenis")
                 except:
                     pass
                 st.session_state.cookie_dibaca = True
@@ -284,10 +318,10 @@ if ADA_COOKIE and not st.session_state.profile_done and not st.session_state.coo
 
 if not st.session_state.profile_done:
     st.subheader("Hai, aku Hayden AI")
-    st.write("Bayar Cash / TnG kat Adam / Acap, nanti dapat Kod.")
-    st.write("Pakej: Seminggu RM1 | 2 Minggu RM2 | 3 Minggu RM3")
+    st.write("**BIASA:** Biru Cair - RM1 Seminggu / RM2 2 Minggu / RM3 3 Minggu")
+    st.write("**PREMIUM 👑:** Biru Pekat + Purple - RM5 Seminggu / RM10 Sebulan - Unlimited")
     st.write("Cara masuk: Tulis nama + kod sekali.")
-    st.write("Contoh orang biasa: Ali HAYDEN-A1B2")
+    st.write("Biasa: Ali HAYDEN-A1B2 | Premium: Ali PREMIUM-A1B2")
     nama_kod_in = st.text_input("Nama + Kod:", placeholder="Contoh: Ali HAYDEN-A1B2")
     umur_in = st.number_input("Umur kau berapa?", min_value=0, max_value=100, step=1)
     if st.button("Mula Borak"):
@@ -307,39 +341,37 @@ if not st.session_state.profile_done:
                 else:
                     st.session_state.nama_pengguna = nama_bersih
                     st.session_state.umur_pengguna = int(umur_in)
+                    st.session_state.is_premium = True
                     save_user(nama_bersih, int(umur_in))
                     st.session_state.profile_done = True
                     st.session_state.cookie_dibaca = True
-                    simpan_cookie(nama_bersih, int(umur_in), 365)
+                    simpan_cookie(nama_bersih, int(umur_in), 365, "PREMIUM")
                     st.rerun()
             else:
                 aktif, baki_hari = check_user_aktif(nama_bersih)
                 if aktif:
+                    jenis_lama = get_jenis_user(nama_bersih)
                     st.session_state.nama_pengguna = nama_bersih
                     st.session_state.umur_pengguna = int(umur_in)
+                    st.session_state.is_premium = (jenis_lama == "PREMIUM")
                     save_user(nama_bersih, int(umur_in))
                     st.session_state.profile_done = True
                     st.session_state.cookie_dibaca = True
-                    simpan_cookie(nama_bersih, int(umur_in), baki_hari)
+                    simpan_cookie(nama_bersih, int(umur_in), baki_hari, jenis_lama)
                     st.rerun()
                 else:
                     if not kod_in.strip():
                         st.error("Kau belum aktif lagi. Tulis macam ni: Ali HAYDEN-A1B2")
                     else:
-                        ok, msg = guna_kod(kod_in, nama_bersih)
+                        ok, msg, jenis_baru = guna_kod(kod_in, nama_bersih)
                         if ok:
-                            # Cari berapa hari kod ni
-                            semua_tmp = load_kod()
-                            hari_baru = 14
-                            for kk, vv in semua_tmp.items():
-                                if vv.get("used_by","").lower() == nama_bersih.lower():
-                                    hari_baru = vv.get("hari", 14)
                             st.session_state.nama_pengguna = nama_bersih
                             st.session_state.umur_pengguna = int(umur_in)
+                            st.session_state.is_premium = (jenis_baru == "PREMIUM")
                             save_user(nama_bersih, int(umur_in))
                             st.session_state.profile_done = True
                             st.session_state.cookie_dibaca = True
-                            simpan_cookie(nama_bersih, int(umur_in), hari_baru)
+                            simpan_cookie(nama_bersih, int(umur_in), 14, jenis_baru)
                             st.success(msg)
                             st.rerun()
                         else:
@@ -357,29 +389,41 @@ if st.session_state.nama_pengguna.lower() not in ADMIN_KOD:
                 try:
                     cookie_mgr.delete("hayden_nama")
                     cookie_mgr.delete("hayden_umur")
+                    cookie_mgr.delete("hayden_jenis")
                 except:
                     pass
             st.rerun()
         st.stop()
 
-st.caption("Hayden rasa: " + st.session_state.mood_hayden + " | Kau: " + st.session_state.nama_pengguna + " | Umur: " + str(st.session_state.umur_pengguna))
+if st.session_state.is_premium:
+    st.caption("👑 PREMIUM | Hayden rasa: " + st.session_state.mood_hayden + " | Kau: " + st.session_state.nama_pengguna)
+else:
+    st.caption("BIASA | Hayden rasa: " + st.session_state.mood_hayden + " | Kau: " + st.session_state.nama_pengguna)
 
-GEMINI_KEY = ""
-GROQ_KEY = ""
-ADA_API = False
-ADA_GROQ = False
-GROUP_KOD = "velvet.hour"
+# API KEY 2 GEMINI + 2 GROQ - PUSING KALAU SATU HABIS
+GEMINI_KEYS = []
+GROQ_KEYS = []
 try:
-    GEMINI_KEY = st.secrets.get("GEMINI_API_KEY", "").strip()
-    if len(GEMINI_KEY) > 20:
-        ADA_API = True
-    GROQ_KEY = st.secrets.get("GROQ_API_KEY", "").strip()
-    if len(GROQ_KEY) > 10:
-        ADA_GROQ = True
+    for k in ["GEMINI_API_KEY", "GEMINI_API_KEY2"]:
+        v = str(st.secrets.get(k, "")).strip()
+        if len(v) > 20:
+            GEMINI_KEYS.append(v)
+    for k in ["GROQ_API_KEY", "GROQ_API_KEY2"]:
+        v = str(st.secrets.get(k, "")).strip()
+        if len(v) > 10:
+            GROQ_KEYS.append(v)
     if "GROUP_KOD" in st.secrets:
         GROUP_KOD = str(st.secrets["GROUP_KOD"]).strip()
+    else:
+        GROUP_KOD = "velvet.hour"
 except:
-    pass
+    GROUP_KOD = "velvet.hour"
+GEMINI_KEY = GEMINI_KEYS[0] if GEMINI_KEYS else ""
+GROQ_KEY = GROQ_KEYS[0] if GROQ_KEYS else ""
+ADA_API = len(GEMINI_KEYS) > 0
+ADA_GROQ = len(GROQ_KEYS) > 0
+if "api_key_index" not in st.session_state:
+    st.session_state.api_key_index = 0
 
 def load_topik_group():
     if not os.path.exists("topik_group.json"):
@@ -390,12 +434,8 @@ def load_topik_group():
     except:
         return {"topik": "", "last_soalan": "", "last_jawapan": ""}
 def save_topik_group(topik, last_q, last_a):
-    d = {}
-    d["topik"] = topik
-    d["last_soalan"] = last_q
-    d["last_jawapan"] = last_a
     with open("topik_group.json", "w") as f:
-        json.dump(d, f)
+        json.dump({"topik": topik, "last_soalan": last_q, "last_jawapan": last_a}, f)
 def load_presence():
     if not os.path.exists("presence.json"):
         return {}
@@ -410,11 +450,7 @@ def save_presence(p):
 def status_orang(nama):
     p = load_presence()
     last = p.get(nama, 0)
-    now = time.time()
-    if now - last < 60:
-        return "Online"
-    else:
-        return "Offline"
+    return "Online" if time.time() - last < 60 else "Offline"
 def load_belajar():
     if not os.path.exists("belajar.json"):
         return []
@@ -469,19 +505,8 @@ def cari_dalam_otak(q, mode_chat):
     return None
 def pekerja_belajar(q, jawapan, pekerja_id, mode_chat):
     otak = load_belajar()
-    if mode_chat == "group":
-        topik_skrg = load_topik_group().get("topik", "")
-    else:
-        topik_skrg = st.session_state.topik_biasa
-    d = {}
-    d["soalan"] = q
-    d["jawapan"] = jawapan
-    d["pekerja"] = pekerja_id
-    d["masa"] = time.time()
-    d["jenis"] = jenis_soalan(q)
-    d["topik"] = topik_skrg
-    d["mode"] = mode_chat
-    otak.append(d)
+    topik_skrg = load_topik_group().get("topik", "") if mode_chat == "group" else st.session_state.topik_biasa
+    otak.append({"soalan": q, "jawapan": jawapan, "pekerja": pekerja_id, "masa": time.time(), "jenis": jenis_soalan(q), "topik": topik_skrg, "mode": mode_chat})
     if len(otak) > 1000:
         otak = otak[-1000:]
     save_belajar(otak)
@@ -496,9 +521,9 @@ def load_model_ok():
 def save_model_ok(m):
     with open("model_ok.json", "w") as f:
         json.dump({"model": m}, f)
-def pekerja_senarai():
+def pekerja_senarai(key):
     try:
-        url = "https://generativelanguage.googleapis.com/v1beta/models?key=" + GEMINI_KEY
+        url = "https://generativelanguage.googleapis.com/v1beta/models?key=" + key
         with urllib.request.urlopen(url, timeout=15) as res:
             data = json.loads(res.read().decode("utf-8"))
             senarai = []
@@ -509,71 +534,82 @@ def pekerja_senarai():
             return senarai
     except:
         return []
-def test_satu_model(gm, q_test="hai"):
+def test_satu_model(gm, key, q_test="hai"):
     try:
-        url = "https://generativelanguage.googleapis.com/v1beta/models/" + gm + ":generateContent?key=" + GEMINI_KEY
-        body = {}
-        body["contents"] = []
-        body["contents"].append({"parts": [{"text": q_test}]})
-        data_body = json.dumps(body).encode("utf-8")
-        headers = {}
-        headers["Content-Type"] = "application/json"
-        req = urllib.request.Request(url, data=data_body, headers=headers, method="POST")
+        url = "https://generativelanguage.googleapis.com/v1beta/models/" + gm + ":generateContent?key=" + key
+        body = {"contents": [{"parts": [{"text": q_test}]}]}
+        req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), headers={"Content-Type": "application/json"}, method="POST")
         with urllib.request.urlopen(req, timeout=15) as res:
             data = json.loads(res.read().decode("utf-8"))
             txt = data["candidates"][0]["content"]["parts"][0]["text"]
-            if txt and len(txt) > 2:
-                return True, txt, ""
-            return False, "", "Jawapan kosong"
+            return (True, txt, "") if txt and len(txt) > 2 else (False, "", "Jawapan kosong")
     except Exception as e:
         return False, "", str(e)[:150]
 def pekerja_check_api():
     if not ADA_API:
         st.session_state.api_status = "TAK BERSAMBUNG"
-        st.session_state.api_error = "Tak ada API Key"
         return False
     dah = load_model_ok()
-    if dah:
-        ok, _, _ = test_satu_model(dah)
-        if ok:
-            st.session_state.api_status = "BERSAMBUNG"
-            st.session_state.api_model = dah
-            st.session_state.api_error = ""
-            return True
-    senarai = pekerja_senarai()
-    if not senarai:
-        senarai = ["gemini-2.0-flash", "gemini-1.5-flash"]
-    last_err = ""
-    for gm in senarai:
-        ok, _, err = test_satu_model(gm)
-        if ok:
-            save_model_ok(gm)
-            st.session_state.api_status = "BERSAMBUNG"
-            st.session_state.api_model = gm
-            st.session_state.api_error = ""
-            return True
-        last_err = err
+    for key in GEMINI_KEYS:
+        if dah:
+            ok, _, _ = test_satu_model(dah, key)
+            if ok:
+                st.session_state.api_status = "BERSAMBUNG"
+                st.session_state.api_model = dah
+                return True
+        senarai = pekerja_senarai(key)
+        if not senarai:
+            senarai = ["gemini-2.0-flash", "gemini-1.5-flash"]
+        for gm in senarai:
+            ok, _, _ = test_satu_model(gm, key)
+            if ok:
+                save_model_ok(gm)
+                st.session_state.api_status = "BERSAMBUNG"
+                st.session_state.api_model = gm
+                return True
     st.session_state.api_status = "TAK BERSAMBUNG"
-    st.session_state.api_model = ""
-    st.session_state.api_error = last_err
     return False
 if ADA_API and st.session_state.api_status == "Belum check":
     pekerja_check_api()
 
-st.sidebar.title("Hayden AI 🤖")
+# SIDEBAR
+if st.session_state.is_premium:
+    st.sidebar.title("Hayden AI 👑 PREMIUM")
+else:
+    st.sidebar.title("Hayden AI - BIASA")
 st.sidebar.write("Kau: " + st.session_state.nama_pengguna)
 st.sidebar.write("Umur: " + str(st.session_state.umur_pengguna))
 if st.session_state.nama_pengguna.lower() in ADMIN_KOD:
-    st.sidebar.success("ADMIN - FREE")
+    st.sidebar.success("ADMIN - FREE - PREMIUM")
+elif st.session_state.is_premium:
+    st.sidebar.success("👑 PREMIUM - UNLIMITED")
 else:
     _, baki_hari2 = check_user_aktif(st.session_state.nama_pengguna)
     st.sidebar.write("Bayar: Aktif lagi " + str(baki_hari2) + " hari")
+    st.sidebar.write("---")
+    st.sidebar.subheader("🚀 UPGRADE TO PREMIUM")
+    st.sidebar.write("Biasa 150 soalan je sehari. Premium UNLIMITED!")
+    st.sidebar.write("✅ Soalan Unlimited")
+    st.sidebar.write("✅ Jawapan lagi panjang & pandai")
+    st.sidebar.write("✅ Lukis gambar unlimited")
+    st.sidebar.write("✅ Background Purple pekat")
+    st.sidebar.write("RM5 Seminggu | RM10 Sebulan")
+    if st.sidebar.button("⬆️ Upgrade Sekarang"):
+        st.session_state.nak_upgrade = True
+        st.rerun()
+    if st.session_state.nak_upgrade:
+        st.sidebar.success("Chat Adam / Acap untuk dapat kod PREMIUM-XXXX")
+        st.sidebar.write("Bayar Cash / TnG, lepas tu masuk balik dengan kod Premium.")
+        if st.sidebar.button("Tutup"):
+            st.session_state.nak_upgrade = False
+            st.rerun()
 st.sidebar.write("Security: ON")
 if st.sidebar.button("Tukar Nama / Umur"):
     if ADA_COOKIE:
         try:
             cookie_mgr.delete("hayden_nama")
             cookie_mgr.delete("hayden_umur")
+            cookie_mgr.delete("hayden_jenis")
         except:
             pass
     st.session_state.profile_done = False
@@ -583,24 +619,25 @@ if st.sidebar.button("Tukar Nama / Umur"):
 if st.session_state.nama_pengguna.lower() in ADMIN_KOD:
     st.sidebar.write("---")
     st.sidebar.subheader("BUAT KOD BAYAR")
-    pilihan = st.sidebar.selectbox("Pilih Pakej:", ["Seminggu (7 hari) - RM1", "2 Minggu (14 hari) - RM2", "3 Minggu (21 hari) - RM3"])
-    if pilihan.startswith("Seminggu"):
-        hari_pilih = 7
-    elif pilihan.startswith("2 Minggu"):
-        hari_pilih = 14
+    jenis_kod = st.sidebar.radio("Jenis Kod:", ["BIASA", "PREMIUM 👑"])
+    jenis_pilih = "PREMIUM" if "PREMIUM" in jenis_kod else "BIASA"
+    if jenis_pilih == "PREMIUM":
+        pilihan = st.sidebar.selectbox("Pilih Pakej Premium:", ["Seminggu (7 hari) - RM5", "Sebulan (30 hari) - RM10"])
+        hari_pilih = 7 if pilihan.startswith("Seminggu") else 30
     else:
-        hari_pilih = 21
+        pilihan = st.sidebar.selectbox("Pilih Pakej Biasa:", ["Seminggu (7 hari) - RM1", "2 Minggu (14 hari) - RM2", "3 Minggu (21 hari) - RM3"])
+        hari_pilih = 7 if pilihan.startswith("Seminggu") else (14 if pilihan.startswith("2 Minggu") else 21)
     if st.sidebar.button("Buat Kod Baru"):
-        kod_baru = buat_kod_baru(hari_pilih)
+        kod_baru = buat_kod_baru(hari_pilih, jenis_pilih)
         st.sidebar.success("Kod Baru: " + kod_baru)
-        st.sidebar.write("Pakej: " + str(hari_pilih) + " hari")
-        st.sidebar.write("Copy kod ni, bagi kat orang yang dah bayar Cash / TnG.")
+        st.sidebar.write("Pakej: " + jenis_pilih + " - " + str(hari_pilih) + " hari")
     st.sidebar.write("SENARAI KOD:")
     semua_kod = load_kod()
     for k, v in list(semua_kod.items())[-20:]:
-        st.sidebar.write(k + " | " + v.get("status", "") + " | " + str(v.get("hari", 14)) + " hari | " + v.get("used_by", "-"))
+        st.sidebar.write(k + " | " + v.get("jenis","BIASA") + " | " + v.get("status", "") + " | " + str(v.get("hari", 14)) + " hari | " + v.get("used_by", "-"))
 
 st.sidebar.write("API CHECK")
+st.sidebar.write("Gemini Keys: " + str(len(GEMINI_KEYS)) + " | Groq Keys: " + str(len(GROQ_KEYS)))
 if not ADA_API:
     st.sidebar.error("Gemini: TAK ADA")
 else:
@@ -612,7 +649,7 @@ else:
     else:
         st.sidebar.warning("Gemini tengah check...")
 if ADA_GROQ:
-    st.sidebar.success("Groq Backup: ADA - 3 Model")
+    st.sidebar.success("Groq Backup: ADA")
 else:
     st.sidebar.warning("Groq Backup: TAK ADA")
 st.sidebar.success("Pelukis: Nano + Flux Free")
@@ -636,8 +673,7 @@ if not st.session_state.group_ok:
         else:
             kod = st.sidebar.text_input("Kod Group:", type="password")
             if kod:
-                kod_bersih = cuci_input(kod)
-                if kod_bersih == GROUP_KOD:
+                if cuci_input(kod) == GROUP_KOD:
                     reset_gagal()
                     st.session_state.group_ok = True
                     st.session_state.nak_group = False
@@ -695,6 +731,8 @@ def save_usage(d):
     with open("usage.json", "w") as f:
         json.dump(d, f)
 def boleh_guna(nama):
+    if st.session_state.is_premium:
+        return True, 9999
     d = load_usage()
     g = d["users"].get(nama, {}).get("total", 0)
     return g < LIMIT, LIMIT - g
@@ -745,6 +783,8 @@ def buat_prompt(q, mode_chat):
     nama_u = st.session_state.nama_pengguna
     umur_u = st.session_state.umur_pengguna
     intro = "Pengguna bernama " + nama_u + ", umur " + str(umur_u) + " tahun. "
+    if st.session_state.is_premium:
+        intro += "Ini pengguna PREMIUM VIP, layan dia lagi best, jawapan lagi panjang dan pandai. "
     if mode_chat == "group":
         tg = load_topik_group()
         topik = tg.get("topik", "")
@@ -773,22 +813,11 @@ def buat_prompt(q, mode_chat):
 def tanya_groq(q, mode_chat):
     if not ADA_GROQ:
         return None
-    senarai_model_groq = ["gemma-4-26b-a4b-it", "llama-3.1-8b-instant", "llama-3.3-70b-versatile"]
-    for model_groq in senarai_model_groq:
+    for groq_key in GROQ_KEYS:
         try:
             url = "https://api.groq.com/openai/v1/chat/completions"
-            msg = buat_prompt(q, mode_chat)
-            body = {}
-            body["model"] = model_groq
-            body["messages"] = []
-            body["messages"].append({"role": "user", "content": msg})
-            body["temperature"] = 0.7
-            body["max_tokens"] = 500
-            data_body = json.dumps(body).encode("utf-8")
-            headers = {}
-            headers["Content-Type"] = "application/json"
-            headers["Authorization"] = "Bearer " + GROQ_KEY
-            req = urllib.request.Request(url, data=data_body, headers=headers, method="POST")
+            body = {"model": "llama-3.3-70b-versatile", "messages": [{"role": "user", "content": buat_prompt(q, mode_chat)}], "temperature": 0.7, "max_tokens": 1000 if st.session_state.is_premium else 500}
+            req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), headers={"Content-Type": "application/json", "Authorization": "Bearer " + groq_key}, method="POST")
             with urllib.request.urlopen(req, timeout=25) as res:
                 data = json.loads(res.read().decode("utf-8"))
                 txt = data["choices"][0]["message"]["content"]
@@ -800,35 +829,31 @@ def tanya_groq(q, mode_chat):
 def tanya_api(q, mode_chat):
     if ADA_API:
         dah = load_model_ok()
-        senarai_cuba = []
-        if dah:
-            senarai_cuba.append(dah)
-        senarai2 = pekerja_senarai()
-        if not senarai2:
-            senarai2 = ["gemini-2.0-flash", "gemini-1.5-flash"]
-        for x in senarai2:
-            senarai_cuba.append(x)
-        for gm in senarai_cuba:
-            try:
-                prompt = buat_prompt(q, mode_chat)
-                url = "https://generativelanguage.googleapis.com/v1beta/models/" + gm + ":generateContent?key=" + GEMINI_KEY
-                body = {}
-                body["contents"] = []
-                body["contents"].append({"parts": [{"text": prompt}]})
-                data_body = json.dumps(body).encode("utf-8")
-                headers = {}
-                headers["Content-Type"] = "application/json"
-                req = urllib.request.Request(url, data=data_body, headers=headers, method="POST")
-                with urllib.request.urlopen(req, timeout=25) as res:
-                    data = json.loads(res.read().decode("utf-8"))
-                    txt = data["candidates"][0]["content"]["parts"][0]["text"]
-                    if txt and len(txt) > 5:
-                        save_model_ok(gm)
-                        st.session_state.api_status = "BERSAMBUNG"
-                        st.session_state.api_model = gm
-                        return txt, gm
-            except:
-                continue
+        for key in GEMINI_KEYS:
+            cuba = []
+            if dah:
+                cuba.append(dah)
+            senarai2 = pekerja_senarai(key)
+            if not senarai2:
+                senarai2 = ["gemini-2.0-flash", "gemini-1.5-flash"]
+            for x in senarai2:
+                if x not in cuba:
+                    cuba.append(x)
+            for gm in cuba:
+                try:
+                    url = "https://generativelanguage.googleapis.com/v1beta/models/" + gm + ":generateContent?key=" + key
+                    body = {"contents": [{"parts": [{"text": buat_prompt(q, mode_chat)}]}]}
+                    req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), headers={"Content-Type": "application/json"}, method="POST")
+                    with urllib.request.urlopen(req, timeout=25) as res:
+                        data = json.loads(res.read().decode("utf-8"))
+                        txt = data["candidates"][0]["content"]["parts"][0]["text"]
+                        if txt and len(txt) > 5:
+                            save_model_ok(gm)
+                            st.session_state.api_status = "BERSAMBUNG"
+                            st.session_state.api_model = gm
+                            return txt, gm
+                except:
+                    continue
     j_groq = tanya_groq(q, mode_chat)
     if j_groq:
         return j_groq, "Groq"
@@ -837,28 +862,23 @@ def tanya_api(q, mode_chat):
 def buat_gambar_nano(prompt_gambar):
     if not ADA_API:
         return None
-    try:
-        url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent?key=" + GEMINI_KEY
-        teks = "Lukis cantik, real, HD, tanpa watermark: " + prompt_gambar
-        body = {}
-        body["contents"] = []
-        body["contents"].append({"parts": [{"text": teks}]})
-        data_body = json.dumps(body).encode("utf-8")
-        headers = {}
-        headers["Content-Type"] = "application/json"
-        req = urllib.request.Request(url, data=data_body, headers=headers, method="POST")
-        with urllib.request.urlopen(req, timeout=30) as res:
-            data = json.loads(res.read().decode("utf-8"))
-            parts = data.get("candidates", [{}])[0].get("content", {}).get("parts", [])
-            for part in parts:
-                if "inlineData" in part:
-                    img_bytes = base64.b64decode(part["inlineData"]["data"])
-                    nama_fail = "nano_" + str(random.randint(1, 999999)) + ".png"
-                    with open(nama_fail, "wb") as f:
-                        f.write(img_bytes)
-                    return nama_fail
-    except:
-        return None
+    for key in GEMINI_KEYS:
+        try:
+            url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent?key=" + key
+            body = {"contents": [{"parts": [{"text": "Lukis cantik, real, HD, tanpa watermark: " + prompt_gambar}]}]}
+            req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), headers={"Content-Type": "application/json"}, method="POST")
+            with urllib.request.urlopen(req, timeout=30) as res:
+                data = json.loads(res.read().decode("utf-8"))
+                parts = data.get("candidates", [{}])[0].get("content", {}).get("parts", [])
+                for part in parts:
+                    if "inlineData" in part:
+                        img_bytes = base64.b64decode(part["inlineData"]["data"])
+                        nama_fail = "nano_" + str(random.randint(1, 999999)) + ".png"
+                        with open(nama_fail, "wb") as f:
+                            f.write(img_bytes)
+                        return nama_fail
+        except:
+            continue
     return None
 def buat_gambar_flux(prompt_gambar):
     try:
@@ -873,7 +893,6 @@ def buat_gambar_flux(prompt_gambar):
             return nama_fail
     except:
         return None
-    return None
 def tunjuk_gambar(prompt_gambar, key_unik):
     if key_unik in st.session_state.gambar_backup:
         st.image(st.session_state.gambar_backup[key_unik], caption="Hayden AI lukis")
@@ -900,23 +919,15 @@ def kira(q):
     cari = re.search(r'(\d+)\s*([\+\-\*\/x])\s*(\d+)', q)
     if not cari:
         return None
-    a = float(cari.group(1))
-    op = cari.group(2)
-    b = float(cari.group(3))
-    if op == "+":
-        h = a + b
-    elif op == "-":
-        h = a - b
-    elif op == "*" or op == "x":
-        h = a * b
+    a = float(cari.group(1)); op = cari.group(2); b = float(cari.group(3))
+    if op == "+": h = a + b
+    elif op == "-": h = a - b
+    elif op == "*" or op == "x": h = a * b
     elif op == "/":
-        if b == 0:
-            return "Tak boleh bahagi 0"
+        if b == 0: return "Tak boleh bahagi 0"
         h = a / b
-    else:
-        return None
-    if h == int(h):
-        h = int(h)
+    else: return None
+    if h == int(h): h = int(h)
     return str(a) + " " + op + " " + str(b) + " = " + str(h)
 def hayden_reply(q_raw, nama, mode_chat="biasa"):
     q = cuci_input(q_raw)
@@ -932,8 +943,7 @@ def hayden_reply(q_raw, nama, mode_chat="biasa"):
         return "[GAMBAR]" + q
     if ("siapa" in s or "sapa" in s or "sape" in s) and ("cipta" in s or "buat kau" in s or "bos" in s):
         return "Aku dicipta oleh bos aku, Adam. Assistant dia Acap."
-    ada_nombor = re.search(r'\d', q) is not None
-    if ada_nombor and ("kira" in s or "+" in s or "-" in s or "*" in s or "/" in s):
+    if re.search(r'\d', q) and ("kira" in s or "+" in s or "-" in s or "*" in s or "/" in s):
         h = kira(q)
         if h:
             return "Kalkulator jawab: " + h
@@ -946,16 +956,11 @@ def hayden_reply(q_raw, nama, mode_chat="biasa"):
             st.session_state.last_soalan_biasa = q
             st.session_state.last_jawapan_biasa = ingat["jawapan"]
         return ingat["jawapan"]
-    pekerja_id = random.randint(1, 1000000)
     j, gm_ok = tanya_api(q, mode_chat)
     if j:
         if mode_chat == "group":
             tg = load_topik_group()
-            topik_lama = tg.get("topik", "")
-            if len(q.split()) > 3 or topik_lama == "":
-                topik_baru = q
-            else:
-                topik_baru = topik_lama
+            topik_baru = q if len(q.split()) > 3 or tg.get("topik","") == "" else tg.get("topik","")
             save_topik_group(topik_baru, q, j)
             if topik_baru not in st.session_state.senarai_topik_group:
                 st.session_state.senarai_topik_group.append(topik_baru)
@@ -966,7 +971,7 @@ def hayden_reply(q_raw, nama, mode_chat="biasa"):
                     st.session_state.senarai_topik_biasa.append(q)
             st.session_state.last_soalan_biasa = q
             st.session_state.last_jawapan_biasa = j
-        pekerja_belajar(q, j, pekerja_id, mode_chat)
+        pekerja_belajar(q, j, random.randint(1,1000000), mode_chat)
         return j
     return "Gemini dengan Groq dua-dua tak sambung. Check kat tepi tu."
 if mode == "Group Chat":
@@ -976,47 +981,34 @@ if mode == "Group Chat":
         if st.button("Masuk Group"):
             if nama != "Pilih...":
                 st.session_state.nama = nama
-                p = load_presence()
-                p[nama] = time.time()
-                save_presence(p)
+                p = load_presence(); p[nama] = time.time(); save_presence(p)
                 st.rerun()
             else:
                 st.warning("Pilih nama dulu!")
         st.stop()
     boleh, baki = boleh_guna(st.session_state.nama)
-    st.write("Hai " + st.session_state.nama + " | Baki: " + str(baki) + " / 150")
+    st.write("Hai " + st.session_state.nama + " | 👑 PREMIUM UNLIMITED" if st.session_state.is_premium else "Hai " + st.session_state.nama + " | Baki: " + str(baki) + " / 150")
     if not boleh:
         st.error("Kau dah habis 150 soalan hari ni! Esok boleh balik.")
         st.stop()
-    p = load_presence()
-    p[st.session_state.nama] = time.time()
-    save_presence(p)
+    p = load_presence(); p[st.session_state.nama] = time.time(); save_presence(p)
     st.write("Adam: " + status_orang("Adam") + " | Acap: " + status_orang("Acap"))
     if st.button("Keluar Group"):
-        p = load_presence()
-        p[st.session_state.nama] = 0
-        save_presence(p)
-        st.session_state.nama = ""
-        st.session_state.group_ok = False
-        st.rerun()
+        p = load_presence(); p[st.session_state.nama] = 0; save_presence(p)
+        st.session_state.nama = ""; st.session_state.group_ok = False; st.rerun()
     def load_chat():
-        if not os.path.exists("chat.json"):
-            return []
+        if not os.path.exists("chat.json"): return []
         try:
-            with open("chat.json", "r") as f:
-                return json.load(f)
-        except:
-            return []
+            with open("chat.json", "r") as f: return json.load(f)
+        except: return []
     def save_chat(c):
-        with open("chat.json", "w") as f:
-            json.dump(c, f)
+        with open("chat.json", "w") as f: json.dump(c, f)
     chat = load_chat()
     for idx, m in enumerate(chat):
         if m["nama"] == "Hayden":
             if m["text"].startswith("[GAMBAR]"):
-                prompt_g = m["text"].replace("[GAMBAR]", "")
                 with st.chat_message("assistant"):
-                    tunjuk_gambar(prompt_g, "group_" + str(idx))
+                    tunjuk_gambar(m["text"].replace("[GAMBAR]",""), "group_" + str(idx))
             else:
                 st.chat_message("assistant").write("Hayden: " + m["text"])
         else:
@@ -1038,12 +1030,11 @@ else:
         st.stop()
     if st.session_state.topik_biasa:
         st.write("Topik: " + st.session_state.topik_biasa)
-    st.write("Baki soalan kau hari ni: " + str(baki) + " / 150")
+    st.write("👑 PREMIUM - Soalan UNLIMITED" if st.session_state.is_premium else "Baki soalan kau hari ni: " + str(baki) + " / 150")
     for idx, m in enumerate(st.session_state.chat_biasa):
         with st.chat_message(m["role"]):
             if m["text"].startswith("[GAMBAR]"):
-                prompt_g = m["text"].replace("[GAMBAR]", "")
-                tunjuk_gambar(prompt_g, "biasa_" + str(idx))
+                tunjuk_gambar(m["text"].replace("[GAMBAR]",""), "biasa_" + str(idx))
             else:
                 st.write(m["text"])
     tanya = st.chat_input("Tanya Hayden AI... taip je")
