@@ -249,7 +249,7 @@ if "gambar_backup" not in st.session_state:
 if "cookie_dibaca" not in st.session_state:
     st.session_state.cookie_dibaca = False
 
-# WARNA + TULISAN SEBELAH HAYDEN AI
+# WARNA - PREMIUM PURPLE PEKAT, BIASA BIRU BIASA
 if st.session_state.get("is_premium", False):
     st.markdown("""<style>
     [data-testid="stAppViewContainer"]{background: linear-gradient(135deg, #0f0c29, #302b63, #7b2ff7) !important;}
@@ -262,9 +262,9 @@ if st.session_state.get("is_premium", False):
     st.title("Hayden AI - PREMIUM 👑")
 else:
     st.markdown("""<style>
-    [data-testid="stAppViewContainer"]{background: linear-gradient(135deg, #d6eaff, #eaf5ff, #cce7ff) !important;}
+    [data-testid="stAppViewContainer"]{background: linear-gradient(135deg, #2f80ed, #4a90e2, #6aa5ff) !important;}
     [data-testid="stHeader"]{background: transparent !important;}
-    [data-testid="stSidebar"]{background: #eaf5ff !important;}
+    [data-testid="stSidebar"]{background: #d6e8ff !important;}
     [data-testid="stDecoration"]{visibility:hidden !important;}
     [data-testid="stStatusWidget"]{visibility:hidden !important;}
     </style>""", unsafe_allow_html=True)
@@ -318,7 +318,7 @@ if ADA_COOKIE and not st.session_state.profile_done and not st.session_state.coo
 
 if not st.session_state.profile_done:
     st.subheader("Hai, aku Hayden AI")
-    st.write("**BIASA:** Biru Cair - RM1 Seminggu / RM2 2 Minggu / RM3 3 Minggu")
+    st.write("**BIASA:** Biru Biasa - RM1 Seminggu / RM2 2 Minggu / RM3 3 Minggu")
     st.write("**PREMIUM 👑:** Biru Pekat + Purple - RM5 Seminggu / RM10 Sebulan - Unlimited")
     st.write("Cara masuk: Tulis nama + kod sekali.")
     st.write("Biasa: Ali HAYDEN-A1B2 | Premium: Ali PREMIUM-A1B2")
@@ -400,7 +400,7 @@ if st.session_state.is_premium:
 else:
     st.caption("BIASA | Hayden rasa: " + st.session_state.mood_hayden + " | Kau: " + st.session_state.nama_pengguna)
 
-# API KEY 2 GEMINI + 2 GROQ - PUSING KALAU SATU HABIS
+# API KEY 2 GEMINI + 2 GROQ
 GEMINI_KEYS = []
 GROQ_KEYS = []
 try:
