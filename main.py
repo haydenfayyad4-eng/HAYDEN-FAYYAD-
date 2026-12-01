@@ -249,12 +249,12 @@ if "gambar_backup" not in st.session_state:
 if "cookie_dibaca" not in st.session_state:
     st.session_state.cookie_dibaca = False
 
-# WARNA - PREMIUM PURPLE PEKAT, BIASA BIRU BIASA
+# WARNA - BIASA BIRU BIASA, PREMIUM BIRU + PURPLE SEIMBANG 50/50
 if st.session_state.get("is_premium", False):
     st.markdown("""<style>
-    [data-testid="stAppViewContainer"]{background: linear-gradient(135deg, #0f0c29, #302b63, #7b2ff7) !important;}
+    [data-testid="stAppViewContainer"]{background: linear-gradient(135deg, #2f80ed 0%, #3b6fe0 25%, #5b4ee0 50%, #7b2ff7 75%, #8a3ffc 100%) !important;}
     [data-testid="stHeader"]{background: transparent !important;}
-    [data-testid="stSidebar"]{background: linear-gradient(180deg, #1a0f3d, #302b63) !important;}
+    [data-testid="stSidebar"]{background: linear-gradient(180deg, #2f80ed 0%, #4a5ad4 50%, #7b2ff7 100%) !important;}
     [data-testid="stSidebar"] *{color: white !important;}
     [data-testid="stDecoration"]{visibility:hidden !important;}
     [data-testid="stStatusWidget"]{visibility:hidden !important;}
@@ -319,7 +319,7 @@ if ADA_COOKIE and not st.session_state.profile_done and not st.session_state.coo
 if not st.session_state.profile_done:
     st.subheader("Hai, aku Hayden AI")
     st.write("**BIASA:** Biru Biasa - RM1 Seminggu / RM2 2 Minggu / RM3 3 Minggu")
-    st.write("**PREMIUM 👑:** Biru Pekat + Purple - RM5 Seminggu / RM10 Sebulan - Unlimited")
+    st.write("**PREMIUM 👑:** Biru + Purple Seimbang - RM5 Seminggu / RM10 Sebulan - Unlimited")
     st.write("Cara masuk: Tulis nama + kod sekali.")
     st.write("Biasa: Ali HAYDEN-A1B2 | Premium: Ali PREMIUM-A1B2")
     nama_kod_in = st.text_input("Nama + Kod:", placeholder="Contoh: Ali HAYDEN-A1B2")
@@ -592,7 +592,7 @@ else:
     st.sidebar.write("✅ Soalan Unlimited")
     st.sidebar.write("✅ Jawapan lagi panjang & pandai")
     st.sidebar.write("✅ Lukis gambar unlimited")
-    st.sidebar.write("✅ Background Purple pekat")
+    st.sidebar.write("✅ Background Biru + Purple seimbang")
     st.sidebar.write("RM5 Seminggu | RM10 Sebulan")
     if st.sidebar.button("⬆️ Upgrade Sekarang"):
         st.session_state.nak_upgrade = True
@@ -859,13 +859,31 @@ def tanya_api(q, mode_chat):
         return j_groq, "Groq"
     st.session_state.api_status = "TAK BERSAMBUNG"
     return None, ""
+
+# PELUKIS DAH FIX - POSTER JADI POSTER, BUKAN MUKA
+def bina_prompt_poster(prompt_asal):
+    p = prompt_asal.lower()
+    if "poster" in p or "banner" in p:
+        return (
+            "Professional app poster design, NOT a portrait, NOT a close-up face. "
+            "Full poster layout, vertical 9:16 poster. "
+            "Title text 'HAYDEN AI' big and bold at top center. "
+            "Two side-by-side panels: LEFT panel blue theme labelled 'BIASA', RIGHT panel blue and purple gradient theme labelled 'PREMIUM'. "
+            "Modern AI robot mascot, app icons, clean background, no realistic girl face, no woman face, no human portrait. "
+            "Poster design, graphic design, typography, high quality. User request: " + prompt_asal
+        )
+    return (
+        "Illustration, NOT a realistic girl portrait, NOT a close-up face. "
+        "Creative illustration, graphic design style. User request: " + prompt_asal
+    )
 def buat_gambar_nano(prompt_gambar):
     if not ADA_API:
         return None
+    prompt_baru = bina_prompt_poster(prompt_gambar)
     for key in GEMINI_KEYS:
         try:
             url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent?key=" + key
-            body = {"contents": [{"parts": [{"text": "Lukis cantik, real, HD, tanpa watermark: " + prompt_gambar}]}]}
+            body = {"contents": [{"parts": [{"text": prompt_baru}]}]}
             req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), headers={"Content-Type": "application/json"}, method="POST")
             with urllib.request.urlopen(req, timeout=30) as res:
                 data = json.loads(res.read().decode("utf-8"))
@@ -882,8 +900,9 @@ def buat_gambar_nano(prompt_gambar):
     return None
 def buat_gambar_flux(prompt_gambar):
     try:
-        teks = urllib.parse.quote("Beautiful, high quality, realistic, HD, no watermark: " + prompt_gambar)
-        url = "https://image.pollinations.ai/prompt/" + teks + "?width=1024&height=1024&model=flux&nologo=true"
+        prompt_baru = bina_prompt_poster(prompt_gambar)
+        teks = urllib.parse.quote(prompt_baru)
+        url = "https://image.pollinations.ai/prompt/" + teks + "?width=768&height=1152&model=flux&nologo=true&safe=true"
         req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
         with urllib.request.urlopen(req, timeout=60) as res:
             img_bytes = res.read()
