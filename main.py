@@ -15,7 +15,7 @@ except:
     ADA_COOKIE = False
     cookie_mgr = None
 
-# KOD KHAS ADMIN - SAMA UNTUK ADAM & ACAP
+# KOD KHAS ADMIN - JANGAN TUNJUK KAT UI
 ADMIN_KOD = "170511"
 ADMIN_NAMA = ["adam", "acap"]
 
@@ -171,7 +171,6 @@ if ADA_COOKIE and not st.session_state.profile_done and not st.session_state.coo
             if aktif:
                 st.session_state.nama_pengguna=str(c_nama); st.session_state.umur_pengguna=int(float(str(c_umur)))
                 st.session_state.is_admin = str(c_nama).lower() in ADMIN_NAMA
-                # Admin ikut jenis yang dia pilih last time, user biasa ikut jenis kod dia
                 if st.session_state.is_admin:
                     st.session_state.is_premium = (str(c_jenis)=="PREMIUM")
                 else:
@@ -182,10 +181,10 @@ if ADA_COOKIE and not st.session_state.profile_done and not st.session_state.coo
         else: st.session_state.cookie_dibaca=True
     except: st.session_state.cookie_dibaca=True
 
-# ===== LOGIN 3 KOTAK =====
+# ===== LOGIN 3 KOTAK - DAH SOROK ADMIN =====
 if not st.session_state.profile_done:
     st.subheader("Hai, aku Hayden AI 👋")
-    st.write("**BIASA:** RM1 Seminggu | **PREMIUM 👑:** RM5 Seminggu - Gemini 2 + Cloudflare + Self-Heal")
+    st.write("**BIASA:** RM1 Seminggu | **PREMIUM 👑:** RM5 Seminggu")
     st.write("### 1️⃣ Nama Kau")
     nama_in = st.text_input("Nama:", value=st.session_state.login_nama, placeholder="Contoh: Ali")
     st.write("### 2️⃣ Umur Kau")
@@ -193,32 +192,31 @@ if not st.session_state.profile_done:
     st.write("### 3️⃣ Kod Pembayaran")
     is_admin_nama = nama_in.strip().lower() in ADMIN_NAMA
     if is_admin_nama:
-        st.success("✅ Admin dikesan! Kod kau 170511. Pilih nak masuk BIASA ke PREMIUM kat bawah.")
-        # ADMIN BOLEH PILIH MODE
-        admin_pilih = st.radio("Admin nak masuk sebagai:", ["PREMIUM 👑 - Check Premium", "BIASA - Check Biasa"], key="admin_pilih_mode_login")
-        st.session_state.admin_mode = "PREMIUM" if "PREMIUM" in admin_pilih else "BIASA"
+        # SOROK - Tak tunjuk kod, tak tunjuk radio pilih mode
+        st.success("✅ Selamat datang bos!")
+        st.session_state.admin_mode = "PREMIUM"
     else:
         if nama_in.strip():
             aktif_c,baki_c = check_user_aktif(nama_in.strip())
             if aktif_c: st.success(f"✅ {nama_in.strip()} dah aktif lagi {baki_c} hari. Tak payah isi kod.")
-            else: st.info("Isi kod baru kat bawah. Contoh: HAYDEN-A1B2 / PREMIUM-A1B2")
-    kod_in = st.text_input("Kod Pembayaran (kalau ada):", placeholder="Admin: 170511 | User: HAYDEN-XXXX / PREMIUM-XXXX")
+            else: st.info("Isi kod baru kat bawah.")
+    # Kod jadi titik-titik, placeholder biasa je, tak tunjuk kod admin
+    kod_in = st.text_input("Kod Pembayaran (kalau ada):", placeholder="Masukkan Kod...", type="password")
     if st.button("Mula Borak 🚀", use_container_width=True):
         nama_b = nama_in.strip(); kod_b = kod_in.strip()
         if len(nama_b)<2: st.error("Nama kena 2 huruf ke atas")
         elif umur_in<=0: st.error("Isi umur betul")
         elif umur_in<13: st.error("Kena 13 ke atas")
         elif nama_b.lower() in ADMIN_NAMA:
-            # ADMIN - kod 170511, boleh masuk dua-dua mode
             if kod_b != ADMIN_KOD:
-                st.error("Kod Admin salah! Kod Admin kau 170511 je we.")
+                st.error("Kod salah!")
             else:
                 nak_premium = (st.session_state.admin_mode == "PREMIUM")
                 st.session_state.nama_pengguna=nama_b; st.session_state.umur_pengguna=int(umur_in)
                 st.session_state.is_admin=True; st.session_state.is_premium=nak_premium
                 st.session_state.profile_done=True; st.session_state.cookie_dibaca=True
                 simpan_cookie(nama_b,int(umur_in),365,"PREMIUM" if nak_premium else "BIASA")
-                st.success(f"Selamat datang bos! Masuk sebagai {'PREMIUM 👑' if nak_premium else 'BIASA'}.")
+                st.success(f"Selamat datang bos!")
                 time.sleep(0.5); st.rerun()
         else:
             aktif,baki_h = check_user_aktif(nama_b)
@@ -240,7 +238,7 @@ if st.session_state.nama_pengguna.lower() not in ADMIN_NAMA:
     aktif2,_ = check_user_aktif(st.session_state.nama_pengguna)
     if not aktif2:
         st.error("Tempoh kau dah habis! Isi Kod Baru kat bawah.")
-        kod_baru = st.text_input("Kod Baru:", placeholder="HAYDEN-XXXX / PREMIUM-XXXX")
+        kod_baru = st.text_input("Kod Baru:", placeholder="Masukkan Kod...", type="password")
         if st.button("Aktifkan Kod Baru"):
             ok,msg,jenis_b = guna_kod(kod_baru, st.session_state.nama_pengguna)
             if ok:
@@ -250,7 +248,7 @@ if st.session_state.nama_pengguna.lower() not in ADMIN_NAMA:
 
 IS_ADMIN = st.session_state.get("is_admin", False) or st.session_state.nama_pengguna.lower().strip() in ADMIN_NAMA
 if IS_ADMIN:
-    st.caption(f"🔒 ADMIN {st.session_state.nama_pengguna} | Mode sekarang: {'PREMIUM 👑' if st.session_state.is_premium else 'BIASA'} | Otak: {len(load_otak())} soalan | Self-Heal: ON")
+    st.caption(f"🔒 ADMIN {st.session_state.nama_pengguna} | Mode: {'PREMIUM 👑' if st.session_state.is_premium else 'BIASA'} | Otak: {len(load_otak())} soalan")
 else:
     st.caption(f"👑 PREMIUM | Kau: {st.session_state.nama_pengguna} | Otak: {len(load_otak())} soalan" if st.session_state.is_premium else f"BIASA | Kau: {st.session_state.nama_pengguna} | Otak: {len(load_otak())} soalan")
 
@@ -323,7 +321,7 @@ def tanya_hayden(q):
             hayden_self_heal(); time.sleep(1); continue
     return "Hayden pening sikit, dia tengah betulkan diri dia. Cuba tanya lagi.", "SELF-HEAL"
 
-# ===== SIDEBAR =====
+# ===== SIDEBAR - ADMIN TUKAR MODE KAT SINI JE, ORANG LUAR TAK NAMPAK =====
 st.sidebar.title("Hayden AI")
 st.sidebar.write(f"Kau: {st.session_state.nama_pengguna}")
 st.sidebar.write(f"🧠 Otak: {len(load_otak())} soalan")
