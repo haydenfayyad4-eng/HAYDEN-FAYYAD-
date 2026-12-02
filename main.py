@@ -1,227 +1,296 @@
-# ===== HAYDEN AI - FULL CODING - OTAK SENDIRI + SELF-HEAL + SELF-UPDATE =====
-# Code = badan, belajar.json = otak. Jangan delete belajar.json.
-# Flow: Cari Otak Dulu -> Gemini -> Groq -> Cloudflare -> Simpan Balik
-
 import streamlit as st
-import json, os, difflib, re, time, random, string
-import urllib.request
+import json, os, time, re, random, string, base64, hashlib, urllib.request
+from datetime import datetime, timedelta
 
-st.set_page_config(page_title="Hayden AI", page_icon="🤖")
-st.title("🤖 Hayden AI - Ada Otak Sendiri")
+st.set_page_config(page_title="Hayden AI")
 
-# ===== 1. SETTING API KEY - ISI KAT STREAMLIT SECRETS =====
-# Kat Streamlit Secrets letak:
-# GEMINI_API_KEY = "AIza..."
-# GROQ_API_KEY = "gsk_..."
-# CLOUDFLARE_API_TOKEN = "..."
-GEMINI_KEY = st.secrets.get("GEMINI_API_KEY", "")
-GROQ_KEY = st.secrets.get("GROQ_API_KEY", "")
-CF_TOKEN = st.secrets.get("CLOUDFLARE_API_TOKEN", "")
-CF_ACCOUNT = st.secrets.get("CLOUDFLARE_ACCOUNT_ID", "")
-
-FAIL_OTAK = "belajar.json"
+FAIL_USERS = "name_and_age_user.json"
+FAIL_LOCK = "lock_group.json"
 FAIL_KOD = "kod.json"
+FAIL_MEMORY = "memory.json"
+FAIL_OTAK = "belajar.json"
 
-# ===== 2. OTAK HAYDEN - SELF HEAL =====
+try:
+    from extra_streamlit_components import CookieManager
+    cookie_mgr = CookieManager()
+    ADA_COOKIE = True
+except:
+    ADA_COOKIE = False
+    cookie_mgr = None
+
+ADMIN_KOD = {"adam": "A", "acap": "B"}
+
+# ===== OTAK HAYDEN =====
 def load_otak():
-    # Kalau file tak ada, dia buat baru sendiri - ni la betulkan diri sendiri
     if not os.path.exists(FAIL_OTAK):
-        save_otak([])
         return []
     try:
         with open(FAIL_OTAK, "r", encoding="utf-8") as f:
-            data = json.load(f)
-            if isinstance(data, list):
-                return data
-            # Kalau file rosak, dia reset sendiri
-            save_otak([])
-            return []
+            d = json.load(f)
+            return d if isinstance(d, list) else []
     except:
-        # File corrupt, backup file rosak tu, buat baru
-        try:
-            os.rename(FAIL_OTAK, FAIL_OTAK + ".rosak-" + str(int(time.time())))
-        except:
-            pass
-        save_otak([])
         return []
-
-def save_otak(data):
-    try:
-        # Backup dulu sebelum simpan - kalau simpan gagal, otak lama still ada
-        if os.path.exists(FAIL_OTAK):
-            with open(FAIL_OTAK + ".backup", "w", encoding="utf-8") as bf:
-                json.dump(data, bf, ensure_ascii=False)
-        with open(FAIL_OTAK, "w", encoding="utf-8") as f:
-            json.dump(data, f, ensure_ascii=False, indent=2)
-    except Exception as e:
-        print("Gagal simpan otak:", e)
-
-def bersih_teks(teks):
-    teks = teks.lower().strip()
-    teks = re.sub(r'[^a-z0-9\s]', '', teks)
-    teks = re.sub(r'\s+', ' ', teks)
-    return teks
-
-def cari_dalam_otak(soalan_user):
+def save_otak(d):
+    with open(FAIL_OTAK, "w", encoding="utf-8") as f:
+        json.dump(d, f, ensure_ascii=False, indent=2)
+def bersih_teks(t):
+    t = t.lower().strip()
+    t = re.sub(r'[^a-z0-9\s]', '', t)
+    return re.sub(r'\s+', ' ', t)
+def cari_dalam_otak(q):
     otak = load_otak()
-    if not otak:
-        return None
-    soalan_bersih = bersih_teks(soalan_user)
+    if not otak: return None
+    qb = bersih_teks(q)
     senarai = [bersih_teks(x.get("soalan","")) for x in otak]
-    padanan = difflib.get_close_matches(soalan_bersih, senarai, n=1, cutoff=0.70)
-    if not padanan:
-        return None
-    for item in otak:
-        if bersih_teks(item.get("soalan","")) == padanan[0]:
-            return item.get("jawapan","")
+    import difflib
+    padan = difflib.get_close_matches(qb, senarai, n=1, cutoff=0.70)
+    if not padan: return None
+    for x in otak:
+        if bersih_teks(x.get("soalan","")) == padan[0]:
+            return x.get("jawapan","")
     return None
-
-# ===== 3. SELF UPDATE + SELF CLEAN - UPLOAD DATA SENDIRI =====
-def simpan_ke_otak(soalan_user, jawapan_ai):
-    if len(soalan_user.strip()) < 5 or len(jawapan_ai.strip()) < 10:
-        return False
-    # Jangan simpan benda kotor
-    s = soalan_user.lower()
-    if any(k in s for k in ["bodoh","babi","anjing","pukimak","asdf","test123"]) and len(s) < 20:
-        return False
-    if "pening" in jawapan_ai.lower() and len(jawapan_ai) < 50:
-        return False
-
+def simpan_ke_otak(q, j):
+    if len(q.strip()) < 5 or len(j.strip()) < 10: return
+    if "pening" in j.lower() and len(j) < 50: return
     otak = load_otak()
-    # Kalau soalan dah ada, UPDATE jawapan lama dengan yang baru - ni la update diri sendiri
-    for item in otak:
-        if bersih_teks(item.get("soalan","")) == bersih_teks(soalan_user):
-            # Kalau jawapan baru lagi panjang / lagi bagus, ganti
-            if len(jawapan_ai) > len(item.get("jawapan","")):
-                item["jawapan"] = jawapan_ai
-                item["updated"] = int(time.time())
+    for x in otak:
+        if bersih_teks(x.get("soalan","")) == bersih_teks(q):
+            if len(j) > len(x.get("jawapan","")):
+                x["jawapan"] = j
                 save_otak(otak)
-            return True
-    otak.append({"soalan": soalan_user, "jawapan": jawapan_ai, "created": int(time.time())})
+            return
+    otak.append({"soalan": q, "jawapan": j, "masa": time.time()})
+    if len(otak) > 5000: otak = otak[-5000:]
     save_otak(otak)
-    return True
 
-def cuci_otak_sendiri():
-    # Hayden cuci otak dia sendiri - buang yang rosak / pendek / merepek
-    otak = load_otak()
-    otak_baru = []
-    for item in otak:
-        soalan = item.get("soalan","")
-        jawapan = item.get("jawapan","")
-        if len(soalan) < 5 or len(jawapan) < 10:
-            continue
-        if jawapan.count("pening") > 2:
-            continue
-        otak_baru.append(item)
-    if len(otak_baru) != len(otak):
-        save_otak(otak_baru)
-        return len(otak) - len(otak_baru)
-    return 0
-
-# Auto cuci setiap kali buka app, sekali je
-if "dah_cuci" not in st.session_state:
-    buang = cuci_otak_sendiri()
-    st.session_state["dah_cuci"] = True
-    if buang > 0:
-        st.toast(f"Hayden cuci otak sendiri, buang {buang} data rosak")
-
-# ===== 4. OTAK PINJAM - GEMINI / GROQ / CLOUDFLARE =====
-def tanya_gemini(soalan):
-    if not GEMINI_KEY:
-        return None
+# ===== KOD =====
+def load_kod():
+    if not os.path.exists(FAIL_KOD): return {}
     try:
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={GEMINI_KEY}"
-        prompt = f"Kau Hayden AI, AI Malaysia, jawab Melayu rojak mesra pendek. Soalan: {soalan}"
-        body = {"contents": [{"parts": [{"text": prompt}]}]}
-        req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), headers={"Content-Type": "application/json"}, method="POST")
-        with urllib.request.urlopen(req, timeout=25) as res:
-            d = json.loads(res.read().decode("utf-8"))
-            return d["candidates"][0]["content"]["parts"][0]["text"]
-    except:
-        return None
+        with open(FAIL_KOD, "r") as f: return json.load(f)
+    except: return {}
+def save_kod(d):
+    with open(FAIL_KOD, "w") as f: json.dump(d, f)
+def buat_kod_baru(hari=14, jenis="BIASA"):
+    prefix = "PREMIUM-" if jenis=="PREMIUM" else "HAYDEN-"
+    kod = prefix + "".join(random.choice(string.ascii_uppercase+string.digits) for _ in range(4))
+    semua = load_kod()
+    semua[kod] = {"status":"BELUM GUNA","used_by":"","created":time.time(),"expiry":0,"hari":hari,"jenis":jenis}
+    save_kod(semua)
+    return kod
+def check_user_aktif(nama):
+    if nama.lower().strip() in ADMIN_KOD: return True, 999
+    semua = load_kod()
+    for kod, info in semua.items():
+        if info.get("used_by","").lower()==nama.lower().strip() and info.get("status")=="DAH GUNA":
+            baki = (info.get("expiry",0)-time.time())/86400
+            if baki > 0: return True, int(baki)+1
+            else: info["status"]="DAH EXPIRED"; save_kod(semua)
+    return False, 0
+def get_jenis_user(nama):
+    if nama.lower().strip() in ADMIN_KOD: return "PREMIUM"
+    semua = load_kod()
+    for kod, info in semua.items():
+        if info.get("used_by","").lower()==nama.lower().strip() and info.get("status")=="DAH GUNA":
+            return info.get("jenis","BIASA")
+    return "BIASA"
+def guna_kod(kod_input, nama):
+    kod_input = kod_input.strip().upper()
+    semua = load_kod()
+    if kod_input not in semua: return False, "Kod tak wujud.", "BIASA"
+    info = semua[kod_input]
+    if info.get("status")=="DAH GUNA": return False, f"Kod ni DAH TERBAKAR! Dah guna oleh {info.get('used_by','')}. Beli kod baru.", "BIASA"
+    if info.get("status")=="DAH EXPIRED": return False, "Kod dah expired.", "BIASA"
+    hari = info.get("hari",14); jenis = info.get("jenis","BIASA")
+    info["status"]="DAH GUNA"; info["used_by"]=nama.strip(); info["expiry"]=time.time()+(hari*86400)
+    semua[kod_input]=info; save_kod(semua)
+    return True, f"Ngam! Kod {jenis} aktif {hari} hari.", jenis
 
-def tanya_groq(soalan):
-    if not GROQ_KEY:
-        return None
+# ===== COOKIE =====
+def simpan_cookie(nama, umur, hari=365, jenis="BIASA"):
+    if not ADA_COOKIE: return
     try:
-        url = "https://api.groq.com/openai/v1/chat/completions"
-        body = {"model": "llama-3.3-70b-versatile", "messages": [{"role": "user", "content": f"Kau Hayden AI, jawab Melayu rojak mesra. Soalan: {soalan}"}], "temperature": 0.7}
-        req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), headers={"Content-Type": "application/json", "Authorization": f"Bearer {GROQ_KEY}"}, method="POST")
-        with urllib.request.urlopen(req, timeout=25) as res:
-            d = json.loads(res.read().decode("utf-8"))
-            return d["choices"][0]["message"]["content"]
-    except:
-        return None
-
-def tanya_cloudflare(soalan):
-    if not CF_TOKEN or not CF_ACCOUNT:
-        return None
+        exp = datetime.now()+timedelta(days=hari)
+        cookie_mgr.set("hayden_nama", nama, expires_at=exp, key="set_nama")
+        cookie_mgr.set("hayden_umur", str(int(umur)), expires_at=exp, key="set_umur")
+        cookie_mgr.set("hayden_jenis", jenis, expires_at=exp, key="set_jenis")
+    except: pass
+def padam_cookie():
+    if not ADA_COOKIE: return
     try:
-        url = f"https://api.cloudflare.com/client/v4/accounts/{CF_ACCOUNT}/ai/run/@cf/meta/llama-3.1-8b-instruct"
-        body = {"messages": [{"role": "user", "content": f"Kau Hayden AI, jawab Melayu rojak. Soalan: {soalan}"}]}
-        req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), headers={"Content-Type": "application/json", "Authorization": f"Bearer {CF_TOKEN}"}, method="POST")
-        with urllib.request.urlopen(req, timeout=25) as res:
-            d = json.loads(res.read().decode("utf-8"))
-            return d["result"]["response"]
-    except:
-        return None
+        cookie_mgr.delete("hayden_nama"); cookie_mgr.delete("hayden_umur"); cookie_mgr.delete("hayden_jenis")
+    except: pass
 
-# ===== 5. FUNGSI UTAMA - CARI OTAK DULU, BARU PINJAM =====
-def tanya_hayden(soalan_user):
-    # STEP 1: Otak sendiri
-    j = cari_dalam_otak(soalan_user)
-    if j:
-        return j, "OTAK HAYDEN"
-    # STEP 2: Gemini backup
-    j = tanya_gemini(soalan_user)
-    if j:
-        simpan_ke_otak(soalan_user, j)
-        return j, "GEMINI (Backup) - Dah simpan kat otak"
-    # STEP 3: Groq backup
-    j = tanya_groq(soalan_user)
-    if j:
-        simpan_ke_otak(soalan_user, j)
-        return j, "GROQ (Backup) - Dah simpan kat otak"
-    # STEP 4: Cloudflare backup
-    j = tanya_cloudflare(soalan_user)
-    if j:
-        simpan_ke_otak(soalan_user, j)
-        return j, "CLOUDFLARE (Backup) - Dah simpan kat otak"
-    return "Hayden pening sikit, cuba tanya lagi we.", "GAGAL"
+# ===== SESSION =====
+for k,v in [("profile_done",False),("nama_pengguna",""),("umur_pengguna",0),("is_premium",False),("chat_biasa",[]),("login_nama",""),("login_umur",0),("cookie_dibaca",False),("last_api_pakai","")]:
+    if k not in st.session_state: st.session_state[k]=v
 
-# ===== 6. UI =====
-# Sidebar - tunjuk otak dah besar mana
-otak_now = load_otak()
-st.sidebar.markdown(f"### 🧠 Otak Hayden")
-st.sidebar.markdown(f"**{len(otak_now)} soalan** dah belajar")
-st.sidebar.progress(min(len(otak_now)/1000, 1.0))
-st.sidebar.caption("Target 1000 soalan = Hayden boleh jalan sendiri 90%")
-if st.sidebar.button("Cuci Otak Hayden"):
-    b = cuci_otak_sendiri()
-    st.sidebar.success(f"Dah buang {b} data rosak")
-    st.rerun()
+if st.session_state.is_premium:
+    st.markdown("""<style>[data-testid="stAppViewContainer"]{background: linear-gradient(135deg,#6aa5ff,#9a7bff,#b18cff) !important;}[data-testid="stSidebar"]{background:#8a7bff !important;}[data-testid="stSidebar"] *{color:white !important;}</style>""", unsafe_allow_html=True)
+    st.title("Hayden AI - PREMIUM 👑")
+else:
+    st.markdown("""<style>[data-testid="stAppViewContainer"]{background: linear-gradient(135deg,#6aa5ff,#a8ccff) !important;}</style>""", unsafe_allow_html=True)
+    st.title("Hayden AI - BIASA")
 
-# Kod Pembayaran - API Key Hayden untuk manusia
-kod = st.text_input("Masukkan Kod Hayden (HAYDEN-XXXX):", type="password")
-if not kod:
-    st.info("Masukkan kod dulu untuk borak. Kalau tak ada kod, DM admin.")
+# ===== AUTO LOGIN =====
+if ADA_COOKIE and not st.session_state.profile_done and not st.session_state.cookie_dibaca:
+    try:
+        time.sleep(0.5)
+        c_nama = cookie_mgr.get("hayden_nama"); c_umur = cookie_mgr.get("hayden_umur"); c_jenis = cookie_mgr.get("hayden_jenis")
+        if c_nama and c_umur:
+            aktif,baki = check_user_aktif(str(c_nama))
+            if aktif:
+                st.session_state.nama_pengguna=str(c_nama); st.session_state.umur_pengguna=int(float(str(c_umur))); st.session_state.is_premium=(str(c_jenis)=="PREMIUM" or get_jenis_user(str(c_nama))=="PREMIUM"); st.session_state.profile_done=True; st.session_state.cookie_dibaca=True; st.rerun()
+            else:
+                padam_cookie(); st.session_state.cookie_dibaca=True; st.session_state.login_nama=str(c_nama); st.session_state.login_umur=int(float(str(c_umur)))
+        else: st.session_state.cookie_dibaca=True
+    except: st.session_state.cookie_dibaca=True
+
+# ===== LOGIN 3 KOTAK =====
+if not st.session_state.profile_done:
+    st.subheader("Hai, aku Hayden AI 👋")
+    st.write("**BIASA:** RM1 Seminggu | **PREMIUM 👑:** RM5 Seminggu - Gemini 2 + Cloudflare + Ingat Kau")
+    st.write("### 1️⃣ Nama Kau")
+    nama_in = st.text_input("Nama:", value=st.session_state.login_nama, placeholder="Contoh: Ali")
+    st.write("### 2️⃣ Umur Kau")
+    umur_in = st.number_input("Umur:", min_value=0, max_value=100, step=1, value=int(st.session_state.login_umur) if st.session_state.login_umur else 0)
+    st.write("### 3️⃣ Kod Pembayaran")
+    if nama_in.strip():
+        aktif_c,baki_c = check_user_aktif(nama_in.strip())
+        if aktif_c: st.success(f"✅ {nama_in.strip()} dah aktif lagi {baki_c} hari. Tak payah isi kod.")
+        else: st.info("Isi kod baru kat bawah. Contoh: HAYDEN-A1B2 / PREMIUM-A1B2")
+    kod_in = st.text_input("Kod Pembayaran (kalau ada):", placeholder="HAYDEN-XXXX / PREMIUM-XXXX - Kosong kalau dah aktif")
+    if st.button("Mula Borak 🚀", use_container_width=True):
+        nama_b = nama_in.strip(); kod_b = kod_in.strip().upper()
+        if len(nama_b)<2: st.error("Nama kena 2 huruf ke atas")
+        elif umur_in<=0: st.error("Isi umur betul")
+        elif umur_in<13: st.error("Kena 13 ke atas")
+        elif nama_b.lower() in ADMIN_KOD:
+            if kod_b != ADMIN_KOD[nama_b.lower()]: st.error("Kod Admin salah! Adam=A, Acap=B")
+            else:
+                st.session_state.nama_pengguna=nama_b; st.session_state.umur_pengguna=int(umur_in); st.session_state.is_premium=True; st.session_state.profile_done=True; st.session_state.cookie_dibaca=True; simpan_cookie(nama_b,int(umur_in),365,"PREMIUM"); st.success("Selamat datang bos!"); time.sleep(0.5); st.rerun()
+        else:
+            aktif,baki_h = check_user_aktif(nama_b)
+            if aktif:
+                jenis_l = get_jenis_user(nama_b)
+                st.session_state.nama_pengguna=nama_b; st.session_state.umur_pengguna=int(umur_in); st.session_state.is_premium=(jenis_l=="PREMIUM"); st.session_state.profile_done=True; st.session_state.cookie_dibaca=True; simpan_cookie(nama_b,int(umur_in),baki_h,jenis_l); st.success(f"Selamat datang balik {nama_b}! Aktif lagi {baki_h} hari."); time.sleep(0.5); st.rerun()
+            else:
+                if not kod_b: st.error("Kod kau dah habis / belum aktif. Isi Kod Pembayaran baru.")
+                else:
+                    ok,msg,jenis_b = guna_kod(kod_b, nama_b)
+                    if ok:
+                        st.session_state.nama_pengguna=nama_b; st.session_state.umur_pengguna=int(umur_in); st.session_state.is_premium=(jenis_b=="PREMIUM"); st.session_state.profile_done=True; st.session_state.cookie_dibaca=True; simpan_cookie(nama_b,int(umur_in),14,jenis_b); st.success(msg); time.sleep(0.5); st.rerun()
+                    else: st.error(msg)
+    st.write("Tak ada kod? Chat Adam / Acap.")
     st.stop()
 
-# Chat
-if "chat" not in st.session_state:
-    st.session_state.chat = []
-for m in st.session_state.chat:
-    with st.chat_message(m["role"]):
-        st.write(m["text"])
+# Kalau expired tengah borak
+if st.session_state.nama_pengguna.lower() not in ADMIN_KOD:
+    aktif2,_ = check_user_aktif(st.session_state.nama_pengguna)
+    if not aktif2:
+        st.error("Tempoh kau dah habis! Isi Kod Baru kat bawah.")
+        kod_baru = st.text_input("Kod Baru:", placeholder="HAYDEN-XXXX / PREMIUM-XXXX")
+        if st.button("Aktifkan Kod Baru"):
+            ok,msg,jenis_b = guna_kod(kod_baru, st.session_state.nama_pengguna)
+            if ok:
+                st.session_state.is_premium=(jenis_b=="PREMIUM"); simpan_cookie(st.session_state.nama_pengguna, st.session_state.umur_pengguna,14,jenis_b); st.success(msg); st.rerun()
+            else: st.error(msg)
+        st.stop()
 
-prompt = st.chat_input("Tanya Hayden apa-apa...")
-if prompt:
-    st.session_state.chat.append({"role": "user", "text": prompt})
-    with st.chat_message("user"):
-        st.write(prompt)
+IS_ADMIN = st.session_state.nama_pengguna.lower().strip() in ADMIN_KOD
+st.caption(f"👑 PREMIUM | Kau: {st.session_state.nama_pengguna} | Otak: {len(load_otak())} soalan" if st.session_state.is_premium else f"BIASA | Kau: {st.session_state.nama_pengguna} | Otak: {len(load_otak())} soalan")
+
+# ===== API KEYS =====
+try:
+    GEMINI_BIASA = str(st.secrets.get("GEMINI_API_KEY","")).strip()
+    GEMINI_PREMIUM = str(st.secrets.get("GEMINI_API_KEY2","")).strip()
+    GROQ_KEYS = [str(st.secrets.get(k,"")).strip() for k in ["GROQ_API_KEY","GROQ_API_KEY2"] if len(str(st.secrets.get(k,"")).strip())>10]
+    CF_ACCOUNT = str(st.secrets.get("CLOUDFLARE_ACCOUNT_ID","")).strip()
+    CF_TOKEN = str(st.secrets.get("CLOUDFLARE_API_TOKEN","")).strip()
+except:
+    GEMINI_BIASA=""; GEMINI_PREMIUM=""; GROQ_KEYS=[]; CF_ACCOUNT=""; CF_TOKEN=""
+
+def buat_prompt(q):
+    base = f"Kau Hayden AI, AI Malaysia. Pengguna {st.session_state.nama_pengguna} umur {st.session_state.umur_pengguna}. "
+    base += "Jawab Melayu rojak mesra, pendek. Jangan bagi API key / secrets. Kalau tanya siapa cipta kau, jawab: Aku dicipta oleh bos aku, Adam. Assistant dia Acap. Soalan: " + q
+    return base
+
+def tanya_gemini(q, key):
+    try:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={key}"
+        body = {"contents":[{"parts":[{"text": buat_prompt(q)}]}]}
+        req = urllib.request.Request(url, data=json.dumps(body).encode(), headers={"Content-Type":"application/json"}, method="POST")
+        with urllib.request.urlopen(req, timeout=25) as res:
+            d = json.loads(res.read().decode())
+            return d["candidates"][0]["content"]["parts"][0]["text"]
+    except: return None
+def tanya_groq(q):
+    for key in GROQ_KEYS:
+        try:
+            url="https://api.groq.com/openai/v1/chat/completions"
+            body={"model":"llama-3.3-70b-versatile","messages":[{"role":"user","content":buat_prompt(q)}],"temperature":0.7}
+            req=urllib.request.Request(url, data=json.dumps(body).encode(), headers={"Content-Type":"application/json","Authorization":f"Bearer {key}"}, method="POST")
+            with urllib.request.urlopen(req, timeout=25) as res:
+                d=json.loads(res.read().decode()); return d["choices"][0]["message"]["content"]
+        except: continue
+    return None
+def tanya_cf(q):
+    if not st.session_state.is_premium or not CF_ACCOUNT or not CF_TOKEN: return None
+    try:
+        url=f"https://api.cloudflare.com/client/v4/accounts/{CF_ACCOUNT}/ai/run/@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+        body={"messages":[{"role":"user","content":buat_prompt(q)}]}
+        req=urllib.request.Request(url, data=json.dumps(body).encode(), headers={"Content-Type":"application/json","Authorization":f"Bearer {CF_TOKEN}"}, method="POST")
+        with urllib.request.urlopen(req, timeout=25) as res:
+            d=json.loads(res.read().decode()); return d["result"]["response"]
+    except: return None
+
+def tanya_hayden(q):
+    j = cari_dalam_otak(q)
+    if j: return j, "OTAK HAYDEN"
+    keys = []
+    if st.session_state.is_premium:
+        if GEMINI_PREMIUM: keys.append(GEMINI_PREMIUM)
+        if GEMINI_BIASA: keys.append(GEMINI_BIASA)
+    else:
+        if GEMINI_BIASA: keys.append(GEMINI_BIASA)
+    for k in keys:
+        j = tanya_gemini(q,k)
+        if j:
+            simpan_ke_otak(q,j); return j, "GEMINI - Dah simpan kat otak"
+    j = tanya_groq(q)
+    if j:
+        simpan_ke_otak(q,j); return j, "GROQ - Dah simpan kat otak"
+    j = tanya_cf(q)
+    if j:
+        simpan_ke_otak(q,j); return j, "CLOUDFLARE - Dah simpan kat otak"
+    return "Semua API habis. Cuba lagi esok.", "GAGAL"
+
+# ===== SIDEBAR =====
+st.sidebar.title("Hayden AI")
+st.sidebar.write(f"Kau: {st.session_state.nama_pengguna}")
+st.sidebar.write(f"🧠 Otak: {len(load_otak())} soalan dah belajar")
+if st.sidebar.button("Tukar Nama / Keluar"):
+    padam_cookie(); st.session_state.profile_done=False; st.session_state.cookie_dibaca=True; st.session_state.login_nama=""; st.session_state.login_umur=0; st.rerun()
+if IS_ADMIN:
+    st.sidebar.write("---"); st.sidebar.subheader("🔒 ADMIN - BUAT KOD")
+    jenis_kod = st.sidebar.radio("Jenis:", ["BIASA","PREMIUM"])
+    hari_p = st.sidebar.selectbox("Pakej:", [7,14,21,30])
+    if st.sidebar.button("Buat Kod Baru"):
+        kod_baru = buat_kod_baru(hari_p, jenis_kod)
+        st.sidebar.success(f"Kod Baru: {kod_baru}")
+    st.sidebar.write("SENARAI KOD (20 terakhir):")
+    for k,v in list(load_kod().items())[-20:]:
+        st.sidebar.write(f"{k} | {v.get('jenis')} | {v.get('status')} | {v.get('used_by','-')}")
+
+# ===== CHAT =====
+for m in st.session_state.chat_biasa:
+    with st.chat_message(m["role"]): st.write(m["text"])
+tanya = st.chat_input("Tanya Hayden AI...")
+if tanya:
+    st.session_state.chat_biasa.append({"role":"user","text":tanya})
+    with st.chat_message("user"): st.write(tanya)
     with st.chat_message("assistant"):
         with st.spinner("Hayden tengah fikir..."):
-            jawapan, sumber = tanya_hayden(prompt)
-            st.write(jawapan)
-            st.caption(f"Jawab dari: {sumber} | Otak: {len(load_otak())} soalan")
-            st.session_state.chat.append({"role": "assistant", "text": jawapan})
+            jaw, sumber = tanya_hayden(tanya)
+            st.write(jaw); st.caption(f"Jawab dari: {sumber} | Otak: {len(load_otak())} soalan")
+            st.session_state.chat_biasa.append({"role":"assistant","text":jaw})
