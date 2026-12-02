@@ -1,13 +1,10 @@
 import streamlit as st
-import json, os, time, re, random, string, base64, hashlib, urllib.request
+import json, os, time, re, random, string, urllib.request, traceback, difflib
 from datetime import datetime, timedelta
 
 st.set_page_config(page_title="Hayden AI")
 
-FAIL_USERS = "name_and_age_user.json"
-FAIL_LOCK = "lock_group.json"
 FAIL_KOD = "kod.json"
-FAIL_MEMORY = "memory.json"
 FAIL_OTAK = "belajar.json"
 
 try:
@@ -42,7 +39,6 @@ def cari_dalam_otak(q):
     if not otak: return None
     qb = bersih_teks(q)
     senarai = [bersih_teks(x.get("soalan","")) for x in otak]
-    import difflib
     padan = difflib.get_close_matches(qb, senarai, n=1, cutoff=0.70)
     if not padan: return None
     for x in otak:
@@ -62,6 +58,53 @@ def simpan_ke_otak(q, j):
     otak.append({"soalan": q, "jawapan": j, "masa": time.time()})
     if len(otak) > 5000: otak = otak[-5000:]
     save_otak(otak)
+
+# ===== SELF-HEAL - BETULKAN DIRI SENDIRI =====
+def hayden_self_heal():
+    # 1. belajar.json hilang / rosak -> buat baru
+    if not os.path.exists(FAIL_OTAK):
+        print("SELF-HEAL: belajar.json hilang, buat baru")
+        with open(FAIL_OTAK, "w", encoding="utf-8") as f:
+            json.dump([], f)
+    else:
+        try:
+            with open(FAIL_OTAK, "r", encoding="utf-8") as f:
+                d = json.load(f)
+                if not isinstance(d, list): raise ValueError("bukan list")
+        except:
+            print("SELF-HEAL: belajar.json rosak, backup & buat baru")
+            try: os.rename(FAIL_OTAK, f"{FAIL_OTAK}.rosak-{int(time.time())}")
+            except: pass
+            with open(FAIL_OTAK, "w", encoding="utf-8") as f:
+                json.dump([], f)
+    # 2. kod.json hilang / rosak -> buat baru
+    if not os.path.exists(FAIL_KOD):
+        with open(FAIL_KOD, "w") as f: json.dump({}, f)
+    else:
+        try:
+            with open(FAIL_KOD, "r") as f:
+                d = json.load(f)
+                if not isinstance(d, dict): raise ValueError("bukan dict")
+        except:
+            try: os.rename(FAIL_KOD, f"{FAIL_KOD}.rosak-{int(time.time())}")
+            except: pass
+            with open(FAIL_KOD, "w") as f: json.dump({}, f)
+    # 3. Cuci otak - buang data rosak
+    try:
+        otak = load_otak()
+        bersih = []
+        for x in otak:
+            if isinstance(x, dict) and len(x.get("soalan","")) >= 5 and len(x.get("jawapan","")) >= 10:
+                bersih.append(x)
+        if len(bersih) != len(otak):
+            print(f"SELF-HEAL: buang {len(otak)-len(bersih)} data rosak")
+            save_otak(bersih)
+    except: pass
+
+try:
+    hayden_self_heal()
+except Exception as e:
+    print("Self-heal gagal:", e)
 
 # ===== KOD =====
 def load_kod():
@@ -149,7 +192,7 @@ if ADA_COOKIE and not st.session_state.profile_done and not st.session_state.coo
 # ===== LOGIN 3 KOTAK =====
 if not st.session_state.profile_done:
     st.subheader("Hai, aku Hayden AI 👋")
-    st.write("**BIASA:** RM1 Seminggu | **PREMIUM 👑:** RM5 Seminggu - Gemini 2 + Cloudflare + Ingat Kau")
+    st.write("**BIASA:** RM1 Seminggu | **PREMIUM 👑:** RM5 Seminggu - Gemini 2 + Cloudflare + Self-Heal")
     st.write("### 1️⃣ Nama Kau")
     nama_in = st.text_input("Nama:", value=st.session_state.login_nama, placeholder="Contoh: Ali")
     st.write("### 2️⃣ Umur Kau")
@@ -198,7 +241,7 @@ if st.session_state.nama_pengguna.lower() not in ADMIN_KOD:
         st.stop()
 
 IS_ADMIN = st.session_state.nama_pengguna.lower().strip() in ADMIN_KOD
-st.caption(f"👑 PREMIUM | Kau: {st.session_state.nama_pengguna} | Otak: {len(load_otak())} soalan" if st.session_state.is_premium else f"BIASA | Kau: {st.session_state.nama_pengguna} | Otak: {len(load_otak())} soalan")
+st.caption(f"👑 PREMIUM | Kau: {st.session_state.nama_pengguna} | Otak: {len(load_otak())} soalan | Self-Heal: ON" if st.session_state.is_premium else f"BIASA | Kau: {st.session_state.nama_pengguna} | Otak: {len(load_otak())} soalan | Self-Heal: ON")
 
 # ===== API KEYS =====
 try:
@@ -245,30 +288,44 @@ def tanya_cf(q):
     except: return None
 
 def tanya_hayden(q):
-    j = cari_dalam_otak(q)
-    if j: return j, "OTAK HAYDEN"
-    keys = []
-    if st.session_state.is_premium:
-        if GEMINI_PREMIUM: keys.append(GEMINI_PREMIUM)
-        if GEMINI_BIASA: keys.append(GEMINI_BIASA)
-    else:
-        if GEMINI_BIASA: keys.append(GEMINI_BIASA)
-    for k in keys:
-        j = tanya_gemini(q,k)
-        if j:
-            simpan_ke_otak(q,j); return j, "GEMINI - Dah simpan kat otak"
-    j = tanya_groq(q)
-    if j:
-        simpan_ke_otak(q,j); return j, "GROQ - Dah simpan kat otak"
-    j = tanya_cf(q)
-    if j:
-        simpan_ke_otak(q,j); return j, "CLOUDFLARE - Dah simpan kat otak"
-    return "Semua API habis. Cuba lagi esok.", "GAGAL"
+    # SELF-HEAL: Cuba 3 kali, kalau crash betulkan diri sendiri & cuba lagi
+    for cubaan in range(3):
+        try:
+            j = cari_dalam_otak(q)
+            if j: return j, "OTAK HAYDEN"
+            keys = []
+            if st.session_state.is_premium:
+                if GEMINI_PREMIUM: keys.append(GEMINI_PREMIUM)
+                if GEMINI_BIASA: keys.append(GEMINI_BIASA)
+            else:
+                if GEMINI_BIASA: keys.append(GEMINI_BIASA)
+            for k in keys:
+                j = tanya_gemini(q, k)
+                if j:
+                    simpan_ke_otak(q, j); return j, "GEMINI - Dah simpan kat otak"
+            j = tanya_groq(q)
+            if j:
+                simpan_ke_otak(q, j); return j, "GROQ - Dah simpan kat otak"
+            j = tanya_cf(q)
+            if j:
+                simpan_ke_otak(q, j); return j, "CLOUDFLARE - Dah simpan kat otak"
+            return "Semua API habis. Cuba lagi esok.", "GAGAL"
+        except Exception as e:
+            print(f"Hayden crash cubaan {cubaan+1}:", e)
+            hayden_self_heal()
+            time.sleep(1)
+            continue
+    return "Hayden pening sikit, dia tengah betulkan diri dia. Cuba tanya lagi.", "SELF-HEAL"
 
 # ===== SIDEBAR =====
 st.sidebar.title("Hayden AI")
 st.sidebar.write(f"Kau: {st.session_state.nama_pengguna}")
 st.sidebar.write(f"🧠 Otak: {len(load_otak())} soalan dah belajar")
+st.sidebar.write("🩹 Self-Heal: ON - Hayden betulkan file rosak sendiri")
+if st.sidebar.button("🩹 Betulkan Hayden Sekarang"):
+    hayden_self_heal()
+    st.sidebar.success("Dah check! Kalau ada file rosak, dah buat baru.")
+    st.rerun()
 if st.sidebar.button("Tukar Nama / Keluar"):
     padam_cookie(); st.session_state.profile_done=False; st.session_state.cookie_dibaca=True; st.session_state.login_nama=""; st.session_state.login_umur=0; st.rerun()
 if IS_ADMIN:
