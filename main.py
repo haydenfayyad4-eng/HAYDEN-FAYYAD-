@@ -1,5 +1,5 @@
 import streamlit as st
-import json, os, time, re, random, string, urllib.request, traceback, difflib
+import json, os, time, re, random, string, urllib.request, difflib
 from datetime import datetime, timedelta
 
 st.set_page_config(page_title="Hayden AI")
@@ -15,18 +15,18 @@ except:
     ADA_COOKIE = False
     cookie_mgr = None
 
-ADMIN_KOD = {"adam": "A", "acap": "B"}
+# KOD KHAS ADMIN - SAMA UNTUK ADAM & ACAP
+ADMIN_KOD = "170511"
+ADMIN_NAMA = ["adam", "acap"]
 
 # ===== OTAK HAYDEN =====
 def load_otak():
-    if not os.path.exists(FAIL_OTAK):
-        return []
+    if not os.path.exists(FAIL_OTAK): return []
     try:
         with open(FAIL_OTAK, "r", encoding="utf-8") as f:
             d = json.load(f)
             return d if isinstance(d, list) else []
-    except:
-        return []
+    except: return []
 def save_otak(d):
     with open(FAIL_OTAK, "w", encoding="utf-8") as f:
         json.dump(d, f, ensure_ascii=False, indent=2)
@@ -59,25 +59,19 @@ def simpan_ke_otak(q, j):
     if len(otak) > 5000: otak = otak[-5000:]
     save_otak(otak)
 
-# ===== SELF-HEAL - BETULKAN DIRI SENDIRI =====
+# ===== SELF-HEAL =====
 def hayden_self_heal():
-    # 1. belajar.json hilang / rosak -> buat baru
     if not os.path.exists(FAIL_OTAK):
-        print("SELF-HEAL: belajar.json hilang, buat baru")
-        with open(FAIL_OTAK, "w", encoding="utf-8") as f:
-            json.dump([], f)
+        with open(FAIL_OTAK, "w", encoding="utf-8") as f: json.dump([], f)
     else:
         try:
             with open(FAIL_OTAK, "r", encoding="utf-8") as f:
                 d = json.load(f)
                 if not isinstance(d, list): raise ValueError("bukan list")
         except:
-            print("SELF-HEAL: belajar.json rosak, backup & buat baru")
             try: os.rename(FAIL_OTAK, f"{FAIL_OTAK}.rosak-{int(time.time())}")
             except: pass
-            with open(FAIL_OTAK, "w", encoding="utf-8") as f:
-                json.dump([], f)
-    # 2. kod.json hilang / rosak -> buat baru
+            with open(FAIL_OTAK, "w", encoding="utf-8") as f: json.dump([], f)
     if not os.path.exists(FAIL_KOD):
         with open(FAIL_KOD, "w") as f: json.dump({}, f)
     else:
@@ -89,22 +83,14 @@ def hayden_self_heal():
             try: os.rename(FAIL_KOD, f"{FAIL_KOD}.rosak-{int(time.time())}")
             except: pass
             with open(FAIL_KOD, "w") as f: json.dump({}, f)
-    # 3. Cuci otak - buang data rosak
     try:
         otak = load_otak()
-        bersih = []
-        for x in otak:
-            if isinstance(x, dict) and len(x.get("soalan","")) >= 5 and len(x.get("jawapan","")) >= 10:
-                bersih.append(x)
-        if len(bersih) != len(otak):
-            print(f"SELF-HEAL: buang {len(otak)-len(bersih)} data rosak")
-            save_otak(bersih)
+        bersih = [x for x in otak if isinstance(x, dict) and len(x.get("soalan","")) >= 5 and len(x.get("jawapan","")) >= 10]
+        if len(bersih) != len(otak): save_otak(bersih)
     except: pass
 
-try:
-    hayden_self_heal()
-except Exception as e:
-    print("Self-heal gagal:", e)
+try: hayden_self_heal()
+except: pass
 
 # ===== KOD =====
 def load_kod():
@@ -122,7 +108,7 @@ def buat_kod_baru(hari=14, jenis="BIASA"):
     save_kod(semua)
     return kod
 def check_user_aktif(nama):
-    if nama.lower().strip() in ADMIN_KOD: return True, 999
+    if nama.lower().strip() in ADMIN_NAMA: return True, 999
     semua = load_kod()
     for kod, info in semua.items():
         if info.get("used_by","").lower()==nama.lower().strip() and info.get("status")=="DAH GUNA":
@@ -131,7 +117,7 @@ def check_user_aktif(nama):
             else: info["status"]="DAH EXPIRED"; save_kod(semua)
     return False, 0
 def get_jenis_user(nama):
-    if nama.lower().strip() in ADMIN_KOD: return "PREMIUM"
+    if nama.lower().strip() in ADMIN_NAMA: return "ADMIN"
     semua = load_kod()
     for kod, info in semua.items():
         if info.get("used_by","").lower()==nama.lower().strip() and info.get("status")=="DAH GUNA":
@@ -165,7 +151,7 @@ def padam_cookie():
     except: pass
 
 # ===== SESSION =====
-for k,v in [("profile_done",False),("nama_pengguna",""),("umur_pengguna",0),("is_premium",False),("chat_biasa",[]),("login_nama",""),("login_umur",0),("cookie_dibaca",False),("last_api_pakai","")]:
+for k,v in [("profile_done",False),("nama_pengguna",""),("umur_pengguna",0),("is_premium",False),("is_admin",False),("chat_biasa",[]),("login_nama",""),("login_umur",0),("cookie_dibaca",False),("admin_mode","PREMIUM")]:
     if k not in st.session_state: st.session_state[k]=v
 
 if st.session_state.is_premium:
@@ -183,7 +169,14 @@ if ADA_COOKIE and not st.session_state.profile_done and not st.session_state.coo
         if c_nama and c_umur:
             aktif,baki = check_user_aktif(str(c_nama))
             if aktif:
-                st.session_state.nama_pengguna=str(c_nama); st.session_state.umur_pengguna=int(float(str(c_umur))); st.session_state.is_premium=(str(c_jenis)=="PREMIUM" or get_jenis_user(str(c_nama))=="PREMIUM"); st.session_state.profile_done=True; st.session_state.cookie_dibaca=True; st.rerun()
+                st.session_state.nama_pengguna=str(c_nama); st.session_state.umur_pengguna=int(float(str(c_umur)))
+                st.session_state.is_admin = str(c_nama).lower() in ADMIN_NAMA
+                # Admin ikut jenis yang dia pilih last time, user biasa ikut jenis kod dia
+                if st.session_state.is_admin:
+                    st.session_state.is_premium = (str(c_jenis)=="PREMIUM")
+                else:
+                    st.session_state.is_premium = (str(c_jenis)=="PREMIUM" or get_jenis_user(str(c_nama))=="PREMIUM")
+                st.session_state.profile_done=True; st.session_state.cookie_dibaca=True; st.rerun()
             else:
                 padam_cookie(); st.session_state.cookie_dibaca=True; st.session_state.login_nama=str(c_nama); st.session_state.login_umur=int(float(str(c_umur)))
         else: st.session_state.cookie_dibaca=True
@@ -198,37 +191,52 @@ if not st.session_state.profile_done:
     st.write("### 2️⃣ Umur Kau")
     umur_in = st.number_input("Umur:", min_value=0, max_value=100, step=1, value=int(st.session_state.login_umur) if st.session_state.login_umur else 0)
     st.write("### 3️⃣ Kod Pembayaran")
-    if nama_in.strip():
-        aktif_c,baki_c = check_user_aktif(nama_in.strip())
-        if aktif_c: st.success(f"✅ {nama_in.strip()} dah aktif lagi {baki_c} hari. Tak payah isi kod.")
-        else: st.info("Isi kod baru kat bawah. Contoh: HAYDEN-A1B2 / PREMIUM-A1B2")
-    kod_in = st.text_input("Kod Pembayaran (kalau ada):", placeholder="HAYDEN-XXXX / PREMIUM-XXXX - Kosong kalau dah aktif")
+    is_admin_nama = nama_in.strip().lower() in ADMIN_NAMA
+    if is_admin_nama:
+        st.success("✅ Admin dikesan! Kod kau 170511. Pilih nak masuk BIASA ke PREMIUM kat bawah.")
+        # ADMIN BOLEH PILIH MODE
+        admin_pilih = st.radio("Admin nak masuk sebagai:", ["PREMIUM 👑 - Check Premium", "BIASA - Check Biasa"], key="admin_pilih_mode_login")
+        st.session_state.admin_mode = "PREMIUM" if "PREMIUM" in admin_pilih else "BIASA"
+    else:
+        if nama_in.strip():
+            aktif_c,baki_c = check_user_aktif(nama_in.strip())
+            if aktif_c: st.success(f"✅ {nama_in.strip()} dah aktif lagi {baki_c} hari. Tak payah isi kod.")
+            else: st.info("Isi kod baru kat bawah. Contoh: HAYDEN-A1B2 / PREMIUM-A1B2")
+    kod_in = st.text_input("Kod Pembayaran (kalau ada):", placeholder="Admin: 170511 | User: HAYDEN-XXXX / PREMIUM-XXXX")
     if st.button("Mula Borak 🚀", use_container_width=True):
-        nama_b = nama_in.strip(); kod_b = kod_in.strip().upper()
+        nama_b = nama_in.strip(); kod_b = kod_in.strip()
         if len(nama_b)<2: st.error("Nama kena 2 huruf ke atas")
         elif umur_in<=0: st.error("Isi umur betul")
         elif umur_in<13: st.error("Kena 13 ke atas")
-        elif nama_b.lower() in ADMIN_KOD:
-            if kod_b != ADMIN_KOD[nama_b.lower()]: st.error("Kod Admin salah! Adam=A, Acap=B")
+        elif nama_b.lower() in ADMIN_NAMA:
+            # ADMIN - kod 170511, boleh masuk dua-dua mode
+            if kod_b != ADMIN_KOD:
+                st.error("Kod Admin salah! Kod Admin kau 170511 je we.")
             else:
-                st.session_state.nama_pengguna=nama_b; st.session_state.umur_pengguna=int(umur_in); st.session_state.is_premium=True; st.session_state.profile_done=True; st.session_state.cookie_dibaca=True; simpan_cookie(nama_b,int(umur_in),365,"PREMIUM"); st.success("Selamat datang bos!"); time.sleep(0.5); st.rerun()
+                nak_premium = (st.session_state.admin_mode == "PREMIUM")
+                st.session_state.nama_pengguna=nama_b; st.session_state.umur_pengguna=int(umur_in)
+                st.session_state.is_admin=True; st.session_state.is_premium=nak_premium
+                st.session_state.profile_done=True; st.session_state.cookie_dibaca=True
+                simpan_cookie(nama_b,int(umur_in),365,"PREMIUM" if nak_premium else "BIASA")
+                st.success(f"Selamat datang bos! Masuk sebagai {'PREMIUM 👑' if nak_premium else 'BIASA'}.")
+                time.sleep(0.5); st.rerun()
         else:
             aktif,baki_h = check_user_aktif(nama_b)
             if aktif:
                 jenis_l = get_jenis_user(nama_b)
-                st.session_state.nama_pengguna=nama_b; st.session_state.umur_pengguna=int(umur_in); st.session_state.is_premium=(jenis_l=="PREMIUM"); st.session_state.profile_done=True; st.session_state.cookie_dibaca=True; simpan_cookie(nama_b,int(umur_in),baki_h,jenis_l); st.success(f"Selamat datang balik {nama_b}! Aktif lagi {baki_h} hari."); time.sleep(0.5); st.rerun()
+                st.session_state.nama_pengguna=nama_b; st.session_state.umur_pengguna=int(umur_in); st.session_state.is_admin=False; st.session_state.is_premium=(jenis_l=="PREMIUM"); st.session_state.profile_done=True; st.session_state.cookie_dibaca=True; simpan_cookie(nama_b,int(umur_in),baki_h,jenis_l); st.success(f"Selamat datang balik {nama_b}! Aktif lagi {baki_h} hari."); time.sleep(0.5); st.rerun()
             else:
                 if not kod_b: st.error("Kod kau dah habis / belum aktif. Isi Kod Pembayaran baru.")
                 else:
                     ok,msg,jenis_b = guna_kod(kod_b, nama_b)
                     if ok:
-                        st.session_state.nama_pengguna=nama_b; st.session_state.umur_pengguna=int(umur_in); st.session_state.is_premium=(jenis_b=="PREMIUM"); st.session_state.profile_done=True; st.session_state.cookie_dibaca=True; simpan_cookie(nama_b,int(umur_in),14,jenis_b); st.success(msg); time.sleep(0.5); st.rerun()
+                        st.session_state.nama_pengguna=nama_b; st.session_state.umur_pengguna=int(umur_in); st.session_state.is_admin=False; st.session_state.is_premium=(jenis_b=="PREMIUM"); st.session_state.profile_done=True; st.session_state.cookie_dibaca=True; simpan_cookie(nama_b,int(umur_in),14,jenis_b); st.success(msg); time.sleep(0.5); st.rerun()
                     else: st.error(msg)
     st.write("Tak ada kod? Chat Adam / Acap.")
     st.stop()
 
-# Kalau expired tengah borak
-if st.session_state.nama_pengguna.lower() not in ADMIN_KOD:
+# Kalau expired tengah borak - admin tak pernah expired
+if st.session_state.nama_pengguna.lower() not in ADMIN_NAMA:
     aktif2,_ = check_user_aktif(st.session_state.nama_pengguna)
     if not aktif2:
         st.error("Tempoh kau dah habis! Isi Kod Baru kat bawah.")
@@ -240,8 +248,11 @@ if st.session_state.nama_pengguna.lower() not in ADMIN_KOD:
             else: st.error(msg)
         st.stop()
 
-IS_ADMIN = st.session_state.nama_pengguna.lower().strip() in ADMIN_KOD
-st.caption(f"👑 PREMIUM | Kau: {st.session_state.nama_pengguna} | Otak: {len(load_otak())} soalan | Self-Heal: ON" if st.session_state.is_premium else f"BIASA | Kau: {st.session_state.nama_pengguna} | Otak: {len(load_otak())} soalan | Self-Heal: ON")
+IS_ADMIN = st.session_state.get("is_admin", False) or st.session_state.nama_pengguna.lower().strip() in ADMIN_NAMA
+if IS_ADMIN:
+    st.caption(f"🔒 ADMIN {st.session_state.nama_pengguna} | Mode sekarang: {'PREMIUM 👑' if st.session_state.is_premium else 'BIASA'} | Otak: {len(load_otak())} soalan | Self-Heal: ON")
+else:
+    st.caption(f"👑 PREMIUM | Kau: {st.session_state.nama_pengguna} | Otak: {len(load_otak())} soalan" if st.session_state.is_premium else f"BIASA | Kau: {st.session_state.nama_pengguna} | Otak: {len(load_otak())} soalan")
 
 # ===== API KEYS =====
 try:
@@ -257,7 +268,6 @@ def buat_prompt(q):
     base = f"Kau Hayden AI, AI Malaysia. Pengguna {st.session_state.nama_pengguna} umur {st.session_state.umur_pengguna}. "
     base += "Jawab Melayu rojak mesra, pendek. Jangan bagi API key / secrets. Kalau tanya siapa cipta kau, jawab: Aku dicipta oleh bos aku, Adam. Assistant dia Acap. Soalan: " + q
     return base
-
 def tanya_gemini(q, key):
     try:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={key}"
@@ -286,9 +296,7 @@ def tanya_cf(q):
         with urllib.request.urlopen(req, timeout=25) as res:
             d=json.loads(res.read().decode()); return d["result"]["response"]
     except: return None
-
 def tanya_hayden(q):
-    # SELF-HEAL: Cuba 3 kali, kalau crash betulkan diri sendiri & cuba lagi
     for cubaan in range(3):
         try:
             j = cari_dalam_otak(q)
@@ -311,21 +319,26 @@ def tanya_hayden(q):
                 simpan_ke_otak(q, j); return j, "CLOUDFLARE - Dah simpan kat otak"
             return "Semua API habis. Cuba lagi esok.", "GAGAL"
         except Exception as e:
-            print(f"Hayden crash cubaan {cubaan+1}:", e)
-            hayden_self_heal()
-            time.sleep(1)
-            continue
+            print(f"Hayden crash {cubaan+1}:", e)
+            hayden_self_heal(); time.sleep(1); continue
     return "Hayden pening sikit, dia tengah betulkan diri dia. Cuba tanya lagi.", "SELF-HEAL"
 
 # ===== SIDEBAR =====
 st.sidebar.title("Hayden AI")
 st.sidebar.write(f"Kau: {st.session_state.nama_pengguna}")
-st.sidebar.write(f"🧠 Otak: {len(load_otak())} soalan dah belajar")
-st.sidebar.write("🩹 Self-Heal: ON - Hayden betulkan file rosak sendiri")
-if st.sidebar.button("🩹 Betulkan Hayden Sekarang"):
-    hayden_self_heal()
-    st.sidebar.success("Dah check! Kalau ada file rosak, dah buat baru.")
-    st.rerun()
+st.sidebar.write(f"🧠 Otak: {len(load_otak())} soalan")
+st.sidebar.write("🩹 Self-Heal: ON")
+if IS_ADMIN:
+    st.sidebar.write("---")
+    st.sidebar.subheader("🔒 ADMIN - TUKAR MODE")
+    st.sidebar.write("Kau admin, boleh check dua-dua.")
+    if st.sidebar.button("🔄 Tukar ke PREMIUM 👑" if not st.session_state.is_premium else "🔄 Tukar ke BIASA"):
+        st.session_state.is_premium = not st.session_state.is_premium
+        simpan_cookie(st.session_state.nama_pengguna, st.session_state.umur_pengguna, 365, "PREMIUM" if st.session_state.is_premium else "BIASA")
+        st.rerun()
+    st.sidebar.write(f"Mode sekarang: {'PREMIUM 👑' if st.session_state.is_premium else 'BIASA'}")
+    if st.sidebar.button("🩹 Betulkan Hayden Sekarang"):
+        hayden_self_heal(); st.sidebar.success("Dah check!"); st.rerun()
 if st.sidebar.button("Tukar Nama / Keluar"):
     padam_cookie(); st.session_state.profile_done=False; st.session_state.cookie_dibaca=True; st.session_state.login_nama=""; st.session_state.login_umur=0; st.rerun()
 if IS_ADMIN:
