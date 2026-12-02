@@ -1,14 +1,12 @@
 import streamlit as st
 import json, os, time, re, random, string, urllib.request, difflib
 from datetime import datetime, timedelta
-
 st.set_page_config(page_title="Hayden AI")
-
 FAIL_KOD = "kod.json"
 FAIL_OTAK = "belajar.json"
 FAIL_CHAT_GROUP = "chat.json"
 FAIL_TOPIK_GROUP = "topik_group.json"
-
+FAIL_RECENTS = "recents.json"
 try:
     from extra_streamlit_components import CookieManager
     cookie_mgr = CookieManager()
@@ -16,11 +14,8 @@ try:
 except:
     ADA_COOKIE = False
     cookie_mgr = None
-
 ADMIN_KOD = "170511"
 ADMIN_NAMA = ["adam", "acap"]
-
-# ===== OTAK HAYDEN =====
 def load_otak():
     if not os.path.exists(FAIL_OTAK): return []
     try:
@@ -59,43 +54,26 @@ def simpan_ke_otak(q, j):
     otak.append({"soalan": q, "jawapan": j, "masa": time.time()})
     if len(otak) > 5000: otak = otak[-5000:]
     save_otak(otak)
-
-# ===== SELF-HEAL =====
 def hayden_self_heal():
-    if not os.path.exists(FAIL_OTAK):
-        with open(FAIL_OTAK, "w", encoding="utf-8") as f: json.dump([], f)
-    else:
-        try:
-            with open(FAIL_OTAK, "r", encoding="utf-8") as f:
-                d = json.load(f)
-                if not isinstance(d, list): raise ValueError("bukan list")
-        except:
-            try: os.rename(FAIL_OTAK, f"{FAIL_OTAK}.rosak-{int(time.time())}")
-            except: pass
-            with open(FAIL_OTAK, "w", encoding="utf-8") as f: json.dump([], f)
-    if not os.path.exists(FAIL_KOD):
-        with open(FAIL_KOD, "w") as f: json.dump({}, f)
-    else:
-        try:
-            with open(FAIL_KOD, "r") as f:
-                d = json.load(f)
-                if not isinstance(d, dict): raise ValueError("bukan dict")
-        except:
-            try: os.rename(FAIL_KOD, f"{FAIL_KOD}.rosak-{int(time.time())}")
-            except: pass
-            with open(FAIL_KOD, "w") as f: json.dump({}, f)
-    if not os.path.exists(FAIL_CHAT_GROUP):
-        with open(FAIL_CHAT_GROUP, "w") as f: json.dump([], f)
+    for fail, deflt in [(FAIL_OTAK, []), (FAIL_KOD, {}), (FAIL_CHAT_GROUP, []), (FAIL_RECENTS, {})]:
+        if not os.path.exists(fail):
+            with open(fail, "w", encoding="utf-8") as f: json.dump(deflt, f)
+        else:
+            try:
+                with open(fail, "r", encoding="utf-8") as f:
+                    d = json.load(f)
+                    if type(d) != type(deflt): raise ValueError("rosak")
+            except:
+                try: os.rename(fail, f"{fail}.rosak-{int(time.time())}")
+                except: pass
+                with open(fail, "w", encoding="utf-8") as f: json.dump(deflt, f)
     try:
         otak = load_otak()
         bersih = [x for x in otak if isinstance(x, dict) and len(x.get("soalan","")) >= 5 and len(x.get("jawapan","")) >= 10]
         if len(bersih) != len(otak): save_otak(bersih)
     except: pass
-
 try: hayden_self_heal()
 except: pass
-
-# ===== KOD =====
 def load_kod():
     if not os.path.exists(FAIL_KOD): return {}
     try:
@@ -137,8 +115,6 @@ def guna_kod(kod_input, nama):
     info["status"]="DAH GUNA"; info["used_by"]=nama.strip(); info["expiry"]=time.time()+(hari*86400)
     semua[kod_input]=info; save_kod(semua)
     return True, f"Ngam! Kod {jenis} aktif {hari} hari.", jenis
-
-# ===== GROUP CHAT - ADMIN JE =====
 def load_chat_group():
     if not os.path.exists(FAIL_CHAT_GROUP): return []
     try:
@@ -147,8 +123,7 @@ def load_chat_group():
             return d if isinstance(d, list) else []
     except: return []
 def save_chat_group(c):
-    with open(FAIL_CHAT_GROUP, "w", encoding="utf-8") as f:
-        json.dump(c[-100:], f, ensure_ascii=False)
+    with open(FAIL_CHAT_GROUP, "w", encoding="utf-8") as f: json.dump(c[-100:], f, ensure_ascii=False)
 def load_topik_group():
     if not os.path.exists(FAIL_TOPIK_GROUP): return {"topik":""}
     try:
@@ -156,8 +131,35 @@ def load_topik_group():
     except: return {"topik":""}
 def save_topik_group(topik):
     with open(FAIL_TOPIK_GROUP, "w") as f: json.dump({"topik":topik}, f)
-
-# ===== COOKIE =====
+def load_recents(nama):
+    if not os.path.exists(FAIL_RECENTS): return []
+    try:
+        with open(FAIL_RECENTS, "r", encoding="utf-8") as f:
+            d = json.load(f)
+            if isinstance(d, dict): return d.get(nama.lower(), [])
+            return []
+    except: return []
+def save_recents(nama, senarai):
+    try:
+        with open(FAIL_RECENTS, "r", encoding="utf-8") as f: d = json.load(f)
+        if not isinstance(d, dict): d = {}
+    except: d = {}
+    d[nama.lower()] = senarai[-20:]
+    with open(FAIL_RECENTS, "w", encoding="utf-8") as f: json.dump(d, f, ensure_ascii=False)
+def tambah_recent(nama, tajuk, chat_list):
+    if not chat_list: return
+    senarai = load_recents(nama)
+    for s in senarai:
+        if s.get("id") == st.session_state.chat_id:
+            s["tajuk"] = tajuk; s["chat"] = chat_list; s["masa"] = time.time()
+            save_recents(nama, senarai); return
+    senarai.insert(0, {"id": st.session_state.chat_id, "tajuk": tajuk, "chat": chat_list, "masa": time.time()})
+    save_recents(nama, senarai[:20])
+def buat_tajuk_auto(msg_pertama):
+    t = msg_pertama.strip()
+    tajuk = " ".join(t.split()[:5])
+    if len(tajuk) > 35: tajuk = tajuk[:35]
+    return tajuk[0].upper() + tajuk[1:] if tajuk else "Chat Baru"
 def simpan_cookie(nama, umur, hari=365, jenis="BIASA"):
     if not ADA_COOKIE: return
     try:
@@ -171,19 +173,14 @@ def padam_cookie():
     try:
         cookie_mgr.delete("hayden_nama"); cookie_mgr.delete("hayden_umur"); cookie_mgr.delete("hayden_jenis")
     except: pass
-
-# ===== SESSION =====
-for k,v in [("profile_done",False),("nama_pengguna",""),("umur_pengguna",0),("is_premium",False),("is_admin",False),("chat_biasa",[]),("login_nama",""),("login_umur",0),("cookie_dibaca",False),("admin_mode","PREMIUM"),("mode_chat","biasa")]:
+for k,v in [("profile_done",False),("nama_pengguna",""),("umur_pengguna",0),("is_premium",False),("is_admin",False),("chat_biasa",[]),("login_nama",""),("login_umur",0),("cookie_dibaca",False),("admin_mode","PREMIUM"),("mode_chat","biasa"),("chat_id",str(int(time.time()))),("tajuk_chat","Chat Baru")]:
     if k not in st.session_state: st.session_state[k]=v
-
 if st.session_state.is_premium:
-    st.markdown("""<style>[data-testid="stAppViewContainer"]{background: linear-gradient(135deg,#6aa5ff,#9a7bff,#b18cff) !important;}[data-testid="stSidebar"]{background:#8a7bff !important;}[data-testid="stSidebar"] *{color:white !important;}</style>""", unsafe_allow_html=True)
+    st.markdown("""<style>[data-testid="stAppViewContainer"]{background: linear-gradient(135deg,#0000CC 0%, #4B00FF 45%, #8A00FF 70%, #FFD700 100%) !important;}[data-testid="stSidebar"]{background:#1200A0 !important;}[data-testid="stSidebar"] *{color:white !important;} [data-testid="stChatMessage"]{background:rgba(255,255,255,0.95) !important; border-radius:15px !important;} h1{color:white !important; text-shadow: 0px 0px 15px #FFD700 !important;}</style>""", unsafe_allow_html=True)
     st.title("Hayden AI - PREMIUM 👑" if st.session_state.mode_chat=="biasa" else "Hayden AI - GROUP CHAT 💬")
 else:
-    st.markdown("""<style>[data-testid="stAppViewContainer"]{background: linear-gradient(135deg,#6aa5ff,#a8ccff) !important;}</style>""", unsafe_allow_html=True)
+    st.markdown("""<style>[data-testid="stAppViewContainer"]{background: linear-gradient(135deg,#001AFF,#005CFF,#00C6FF) !important;}[data-testid="stSidebar"]{background:#001A99 !important;}[data-testid="stSidebar"] *{color:white !important;} [data-testid="stChatMessage"]{background:rgba(255,255,255,0.95) !important; border-radius:15px !important;} h1{color:white !important;}</style>""", unsafe_allow_html=True)
     st.title("Hayden AI - BIASA" if st.session_state.mode_chat=="biasa" else "Hayden AI - GROUP CHAT 💬")
-
-# ===== AUTO LOGIN =====
 if ADA_COOKIE and not st.session_state.profile_done and not st.session_state.cookie_dibaca:
     try:
         time.sleep(0.5)
@@ -193,17 +190,12 @@ if ADA_COOKIE and not st.session_state.profile_done and not st.session_state.coo
             if aktif:
                 st.session_state.nama_pengguna=str(c_nama); st.session_state.umur_pengguna=int(float(str(c_umur)))
                 st.session_state.is_admin = str(c_nama).lower() in ADMIN_NAMA
-                if st.session_state.is_admin:
-                    st.session_state.is_premium = (str(c_jenis)=="PREMIUM")
-                else:
-                    st.session_state.is_premium = (str(c_jenis)=="PREMIUM" or get_jenis_user(str(c_nama))=="PREMIUM")
+                st.session_state.is_premium = (str(c_jenis)=="PREMIUM") if st.session_state.is_admin else (str(c_jenis)=="PREMIUM" or get_jenis_user(str(c_nama))=="PREMIUM")
                 st.session_state.profile_done=True; st.session_state.cookie_dibaca=True; st.rerun()
             else:
                 padam_cookie(); st.session_state.cookie_dibaca=True; st.session_state.login_nama=str(c_nama); st.session_state.login_umur=int(float(str(c_umur)))
         else: st.session_state.cookie_dibaca=True
     except: st.session_state.cookie_dibaca=True
-
-# ===== LOGIN 3 KOTAK - SOROK ADMIN =====
 if not st.session_state.profile_done:
     st.subheader("Hai, aku Hayden AI 👋")
     st.write("**BIASA:** RM1 Seminggu | **PREMIUM 👑:** RM5 Seminggu")
@@ -228,16 +220,14 @@ if not st.session_state.profile_done:
         elif umur_in<=0: st.error("Isi umur betul")
         elif umur_in<13: st.error("Kena 13 ke atas")
         elif nama_b.lower() in ADMIN_NAMA:
-            if kod_b != ADMIN_KOD:
-                st.error("Kod salah!")
+            if kod_b != ADMIN_KOD: st.error("Kod salah!")
             else:
                 nak_premium = (st.session_state.admin_mode == "PREMIUM")
                 st.session_state.nama_pengguna=nama_b; st.session_state.umur_pengguna=int(umur_in)
                 st.session_state.is_admin=True; st.session_state.is_premium=nak_premium
                 st.session_state.profile_done=True; st.session_state.cookie_dibaca=True
                 simpan_cookie(nama_b,int(umur_in),365,"PREMIUM" if nak_premium else "BIASA")
-                st.success(f"Selamat datang bos!")
-                time.sleep(0.5); st.rerun()
+                st.success(f"Selamat datang bos!"); time.sleep(0.5); st.rerun()
         else:
             aktif,baki_h = check_user_aktif(nama_b)
             if aktif:
@@ -252,7 +242,6 @@ if not st.session_state.profile_done:
                     else: st.error(msg)
     st.write("Tak ada kod? Chat Adam / Acap.")
     st.stop()
-
 if st.session_state.nama_pengguna.lower() not in ADMIN_NAMA:
     aktif2,_ = check_user_aktif(st.session_state.nama_pengguna)
     if not aktif2:
@@ -264,7 +253,6 @@ if st.session_state.nama_pengguna.lower() not in ADMIN_NAMA:
                 st.session_state.is_premium=(jenis_b=="PREMIUM"); simpan_cookie(st.session_state.nama_pengguna, st.session_state.umur_pengguna,14,jenis_b); st.success(msg); st.rerun()
             else: st.error(msg)
         st.stop()
-
 IS_ADMIN = st.session_state.get("is_admin", False) or st.session_state.nama_pengguna.lower().strip() in ADMIN_NAMA
 if st.session_state.mode_chat=="group":
     st.caption(f"💬 GROUP CHAT | Adam + Acap + Hayden | Otak: {len(load_otak())} soalan")
@@ -272,8 +260,6 @@ elif IS_ADMIN:
     st.caption(f"🔒 ADMIN {st.session_state.nama_pengguna} | Mode: {'PREMIUM 👑' if st.session_state.is_premium else 'BIASA'} | Otak: {len(load_otak())} soalan")
 else:
     st.caption(f"👑 PREMIUM | Kau: {st.session_state.nama_pengguna} | Otak: {len(load_otak())} soalan" if st.session_state.is_premium else f"BIASA | Kau: {st.session_state.nama_pengguna} | Otak: {len(load_otak())} soalan")
-
-# ===== API KEYS =====
 try:
     GEMINI_BIASA = str(st.secrets.get("GEMINI_API_KEY","")).strip()
     GEMINI_PREMIUM = str(st.secrets.get("GEMINI_API_KEY2","")).strip()
@@ -282,13 +268,11 @@ try:
     CF_TOKEN = str(st.secrets.get("CLOUDFLARE_API_TOKEN","")).strip()
 except:
     GEMINI_BIASA=""; GEMINI_PREMIUM=""; GROQ_KEYS=[]; CF_ACCOUNT=""; CF_TOKEN=""
-
 def buat_prompt(q, mode="biasa"):
     base = f"Kau Hayden AI, AI Malaysia. Pengguna {st.session_state.nama_pengguna} umur {st.session_state.umur_pengguna}. "
     if mode=="group":
         tg = load_topik_group()
-        base += f"Ini GROUP CHAT Adam + Acap + Hayden. Topik group: {tg.get('topik','')}. "
-        base += "Jawab macam dalam group, mesra, panggil Adam bos, Acap assistant. "
+        base += f"Ini GROUP CHAT Adam + Acap + Hayden. Topik group: {tg.get('topik','')}. Jawab macam dalam group, mesra, panggil Adam bos, Acap assistant. "
     else:
         base += "Jawab Melayu rojak mesra, pendek. "
     base += "Jangan bagi API key / secrets. Kalau tanya siapa cipta kau, jawab: Aku dicipta oleh bos aku, Adam. Assistant dia Acap. Soalan: " + q
@@ -349,10 +333,23 @@ def tanya_hayden(q, mode="biasa"):
             print(f"Hayden crash {cubaan+1}:", e)
             hayden_self_heal(); time.sleep(1); continue
     return "Hayden pening sikit, dia tengah betulkan diri dia. Cuba tanya lagi.", "SELF-HEAL"
-
-# ===== SIDEBAR - GROUP CHAT SOROK KAT SINI, ADMIN JE NAMPAK =====
 st.sidebar.title("Hayden AI")
 st.sidebar.write(f"Kau: {st.session_state.nama_pengguna}")
+st.sidebar.write("### Projects")
+st.sidebar.write("No projects")
+if st.sidebar.button("➕ Chat Baru", use_container_width=True):
+    st.session_state.chat_biasa = []; st.session_state.chat_id = str(int(time.time())); st.session_state.tajuk_chat = "Chat Baru"; st.session_state.mode_chat = "biasa"; st.rerun()
+st.sidebar.write("### Recents")
+recents_saya = load_recents(st.session_state.nama_pengguna)
+if not recents_saya:
+    st.sidebar.write("Belum ada chat lagi. Borak la dulu.")
+else:
+    for r in recents_saya[:10]:
+        tajuk_papar = r.get("tajuk","Chat Baru")
+        label = f"• {tajuk_papar}" if r.get("id") != st.session_state.chat_id else f"▶ {tajuk_papar}"
+        if st.sidebar.button(label, key=f"recent_{r.get('id')}"):
+            st.session_state.chat_biasa = r.get("chat", []); st.session_state.chat_id = r.get("id"); st.session_state.tajuk_chat = tajuk_papar; st.session_state.mode_chat = "biasa"; st.rerun()
+st.sidebar.write("---")
 st.sidebar.write(f"🧠 Otak: {len(load_otak())} soalan")
 st.sidebar.write("🩹 Self-Heal: ON")
 if IS_ADMIN:
@@ -361,12 +358,10 @@ if IS_ADMIN:
     st.sidebar.write("Adam + Acap + Hayden")
     if st.session_state.mode_chat=="biasa":
         if st.sidebar.button("💬 Masuk Group Chat"):
-            st.session_state.mode_chat="group"
-            st.rerun()
+            st.session_state.mode_chat="group"; st.rerun()
     else:
         if st.sidebar.button("💬 Keluar Group Chat - Balik Borak Biasa"):
-            st.session_state.mode_chat="biasa"
-            st.rerun()
+            st.session_state.mode_chat="biasa"; st.rerun()
     st.sidebar.write(f"Kau sekarang kat: {'GROUP CHAT 💬' if st.session_state.mode_chat=='group' else 'BORAK BIASA'}")
     st.sidebar.write("---")
     st.sidebar.subheader("🔒 ADMIN - TUKAR MODE")
@@ -389,8 +384,6 @@ if IS_ADMIN:
     st.sidebar.write("SENARAI KOD (20 terakhir):")
     for k,v in list(load_kod().items())[-20:]:
         st.sidebar.write(f"{k} | {v.get('jenis')} | {v.get('status')} | {v.get('used_by','-')}")
-
-# ===== CHAT - GROUP ATAU BIASA =====
 if st.session_state.mode_chat=="group" and IS_ADMIN:
     st.subheader("💬 Group Chat - Adam + Acap + Hayden")
     tg = load_topik_group()
@@ -416,11 +409,14 @@ if st.session_state.mode_chat=="group" and IS_ADMIN:
         if len(tanya_g.split())>3: save_topik_group(tanya_g)
         st.rerun()
 else:
-    # CHAT BIASA
+    if st.session_state.chat_biasa:
+        st.write(f"### {st.session_state.tajuk_chat}")
     for m in st.session_state.chat_biasa:
         with st.chat_message(m["role"]): st.write(m["text"])
     tanya = st.chat_input("Tanya Hayden AI...")
     if tanya:
+        if len(st.session_state.chat_biasa)==0:
+            st.session_state.tajuk_chat = buat_tajuk_auto(tanya)
         st.session_state.chat_biasa.append({"role":"user","text":tanya})
         with st.chat_message("user"): st.write(tanya)
         with st.chat_message("assistant"):
@@ -428,3 +424,5 @@ else:
                 jaw, sumber = tanya_hayden(tanya, "biasa")
                 st.write(jaw); st.caption(f"Jawab dari: {sumber} | Otak: {len(load_otak())} soalan")
                 st.session_state.chat_biasa.append({"role":"assistant","text":jaw})
+        tambah_recent(st.session_state.nama_pengguna, st.session_state.tajuk_chat, st.session_state.chat_biasa)
+        st.rerun()
