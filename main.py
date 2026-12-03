@@ -1,16 +1,30 @@
-# ================= HAYDEN AI - main.py - FIX SEMUA API DOWN - ADA BACKUP FREE =================
+# ================= HAYDEN AI - main.py - BACA SECRETS BETUL =================
 import streamlit as st
 import requests, time, json, os, random, string, re, urllib.parse
 from datetime import datetime, timedelta
 
-# Kalau key ni masih ISI_..., Hayden akan pakai API FREE backup, tetap jalan
-CLOUDFLARE_ACCOUNT_ID = "ISI_ACCOUNT_ID"
-CLOUDFLARE_TOKEN = "ISI_TOKEN"
-GROQ_KEYS = ["GROQ_KEY_1", "GROQ_KEY_2"]
-GEMINI_KEYS = ["GEMINI_KEY_1", "GEMINI_KEY_2"]
-OWNER_NAMA = "kaisar"
-ADMIN_KOD_RAHSIA = "170511"
-GROUP_FILE = "hayden_group.json"
+# ============ BACA DARI SECRETS - SUSUNAN TAK PENTING, NAMA KENA BETUL ============
+def ambil_secret(nama, default=""):
+    try:
+        if nama in st.secrets:
+            v = str(st.secrets[nama]).strip()
+            if v and not v.startswith("ISI_"):
+                return v
+    except:
+        pass
+    return default
+
+# Nama dalam Secrets kau:
+# GEMINI_API_KEY, GEMINI_API_KEY2, GROQ_API_KEY, GROQ_API_KEY2
+# CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN, ADMIN_KOD_RAHSIA, OWNER_NAMA, GROUP_FILE
+CLOUDFLARE_ACCOUNT_ID = ambil_secret("CLOUDFLARE_ACCOUNT_ID", "ISI_ACCOUNT_ID")
+# Cuba 2 nama - CLOUDFLARE_API_TOKEN (Secrets kau) atau CLOUDFLARE_TOKEN
+CLOUDFLARE_TOKEN = ambil_secret("CLOUDFLARE_API_TOKEN", "") or ambil_secret("CLOUDFLARE_TOKEN", "ISI_TOKEN")
+GROQ_KEYS = [ambil_secret("GROQ_API_KEY", "GROQ_KEY_1"), ambil_secret("GROQ_API_KEY2", "GROQ_KEY_2")]
+GEMINI_KEYS = [ambil_secret("GEMINI_API_KEY", "GEMINI_KEY_1"), ambil_secret("GEMINI_API_KEY2", "GEMINI_KEY_2")]
+OWNER_NAMA = ambil_secret("OWNER_NAMA", "kaisar")
+ADMIN_KOD_RAHSIA = ambil_secret("ADMIN_KOD_RAHSIA", "170511")
+GROUP_FILE = ambil_secret("GROUP_FILE", "hayden_group.json")
 
 HARGA = {
     "BIASA-7": {"label": "BIASA Seminggu", "price": 2, "days": 7, "plan": "biasa"},
@@ -51,10 +65,8 @@ MOOD_PROMPT = {
     "Sedih": "Kau tengah sedih sebab user sedih, perlahan, lembut, memahami, hiburkan user.",
     "Kecewa": "Kau tengah kecewa sebab user kecewa, merajuk sikit, nada kecewa tapi still tolong dan pujuk.",
 }
-
 def buat_kod_auto(prefix):
     return f"{prefix}-{''.join(random.choices(string.ascii_uppercase + string.digits, k=4))}"
-
 def check_nama_pelik(nama):
     nama = nama.strip()
     if len(nama) < 3: return "Nama terlalu pendek. Tulis nama betul."
@@ -65,41 +77,34 @@ def check_nama_pelik(nama):
     if re.search(r"(.)\1{3,}", nama.lower()): return "Nama pelik. Tulis nama betul."
     return None
 
-# ============ API FREE BACKUP - TAK PAYAH KEY, NI YANG SELAMATKAN KAU ============
+def ada_key(key):
+    if not key: return False
+    if key.startswith("ISI_"): return False
+    if key in ["GROQ_KEY_1","GROQ_KEY_2","GEMINI_KEY_1","GEMINI_KEY_2","ISI_TOKEN","ISI_ACCOUNT_ID"]: return False
+    if len(key) < 10: return False
+    return True
+
 def panggil_pollinations(prompt, mood):
-    # Pollinations - free, tak payah key, pakai bila semua key mati
     try:
-        full = f"Kau Hayden AI, kawan Melayu santai. Mood kau {mood}. {MOOD_PROMPT.get(mood,'')}. User cakap: {prompt}. Jawab dalam Bahasa Melayu santai, pendek tapi tolong betul-betul."
+        full = f"Kau Hayden AI, kawan Melayu santai. Mood kau {mood}. {MOOD_PROMPT.get(mood,'')}. User cakap: {prompt}. Jawab dalam Bahasa Melayu santai."
         url = f"https://text.pollinations.ai/{urllib.parse.quote(full)}?model=openai"
         r = requests.get(url, timeout=30)
         if r.status_code == 200 and len(r.text.strip()) > 5:
             return r.text.strip()
-    except:
-        pass
-    try:
-        # Backup kedua - DuckDuckGo AI style via pollinations openai-large
-        url = f"https://text.pollinations.ai/{urllib.parse.quote(prompt)}"
-        r = requests.get(url, timeout=30)
-        if r.status_code == 200 and len(r.text.strip()) > 5:
-            return r.text.strip()
-    except:
-        pass
+    except: pass
     return ""
-
 def panggil_groq_api(msgs_api, model, key):
     r = requests.post("https://api.groq.com/openai/v1/chat/completions", headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"}, json={"model": model, "messages": msgs_api, "max_tokens": 800}, timeout=30)
     j = r.json()
     if "choices" in j and len(j["choices"]) > 0:
         return j["choices"][0]["message"]["content"]
     return ""
-
 def panggil_gemini_api(prompt, model, key):
     r = requests.post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}", json={"contents": [{"parts": [{"text": prompt}]}]}, timeout=30)
     j = r.json()
     if "candidates" in j and len(j["candidates"]) > 0 and "content" in j["candidates"][0]:
         return j["candidates"][0]["content"]["parts"][0].get("text", "")
     return ""
-
 def panggil_cloudflare_api(msgs_api):
     url = f"https://api.cloudflare.com/client/v4/accounts/{CLOUDFLARE_ACCOUNT_ID}/ai/run/@cf/meta/llama-3.1-8b-instruct"
     r = requests.post(url, headers={"Authorization": f"Bearer {CLOUDFLARE_TOKEN}", "Content-Type": "application/json"}, json={"messages": msgs_api}, timeout=30)
@@ -108,15 +113,6 @@ def panggil_cloudflare_api(msgs_api):
         return j["result"]["response"]
     return ""
 
-def ada_key(key):
-    # Check key betul ke tak - kalau masih ISI_... maksudnya tak isi lagi, skip terus
-    if not key: return False
-    if key.startswith("ISI_"): return False
-    if key in ["GROQ_KEY_1","GROQ_KEY_2","GEMINI_KEY_1","GEMINI_KEY_2","ISI_TOKEN","ISI_ACCOUNT_ID"]: return False
-    if len(key) < 10: return False
-    return True
-
-# ============ AUTO TEST - SKIP KEY YANG TAK ISI ============
 def test_api_senyap():
     def cuba(nama, fn):
         mula = time.time()
@@ -129,26 +125,22 @@ def test_api_senyap():
         except Exception as e:
             return {"nama": nama, "ok": False, "ms": int((time.time()-mula)*1000), "reply": "", "err": str(e)[:100]}
     hasil = []
-    # Kalau key tak isi, jangan test, terus mark mati - jimat masa
     if ada_key(CLOUDFLARE_TOKEN) and ada_key(CLOUDFLARE_ACCOUNT_ID):
-        def cf():
-            return panggil_cloudflare_api([{"role": "user", "content": "Hi"}])
-        hasil.append(cuba("cloudflare", cf))
+        hasil.append(cuba("cloudflare", lambda: panggil_cloudflare_api([{"role": "user", "content": "Hi"}])))
     else:
-        hasil.append({"nama": "cloudflare", "ok": False, "ms": 0, "reply": "", "err": "Key belum isi"})
+        hasil.append({"nama": "cloudflare", "ok": False, "ms": 0, "reply": "", "err": "Key belum isi / Secrets tak jumpa"})
     if ada_key(GROQ_KEYS[0]):
         hasil.append(cuba("groq-llama-3.3", lambda: panggil_groq_api([{"role": "user", "content": "Hi"}], "llama-3.3-70b-versatile", GROQ_KEYS[0])))
         hasil.append(cuba("groq-llama-3.1", lambda: panggil_groq_api([{"role": "user", "content": "Hi"}], "llama-3.1-8b-instant", GROQ_KEYS[0])))
     else:
-        hasil.append({"nama": "groq-llama-3.3", "ok": False, "ms": 0, "reply": "", "err": "Key belum isi"})
-        hasil.append({"nama": "groq-llama-3.1", "ok": False, "ms": 0, "reply": "", "err": "Key belum isi"})
+        hasil.append({"nama": "groq-llama-3.3", "ok": False, "ms": 0, "reply": "", "err": "Key belum isi / Secrets tak jumpa"})
+        hasil.append({"nama": "groq-llama-3.1", "ok": False, "ms": 0, "reply": "", "err": "Key belum isi / Secrets tak jumpa"})
     if ada_key(GEMINI_KEYS[0]):
         hasil.append(cuba("gemini-2.0", lambda: panggil_gemini_api("Hi", "gemini-2.0-flash", GEMINI_KEYS[0])))
         hasil.append(cuba("gemini-1.5", lambda: panggil_gemini_api("Hi", "gemini-1.5-flash", GEMINI_KEYS[0])))
     else:
-        hasil.append({"nama": "gemini-2.0", "ok": False, "ms": 0, "reply": "", "err": "Key belum isi"})
-        hasil.append({"nama": "gemini-1.5", "ok": False, "ms": 0, "reply": "", "err": "Key belum isi"})
-    # Pollinations sentiasa hidup sebab free
+        hasil.append({"nama": "gemini-2.0", "ok": False, "ms": 0, "reply": "", "err": "Key belum isi / Secrets tak jumpa"})
+        hasil.append({"nama": "gemini-1.5", "ok": False, "ms": 0, "reply": "", "err": "Key belum isi / Secrets tak jumpa"})
     hasil.append(cuba("pollinations-free", lambda: panggil_pollinations("Hi", "Biasa")))
     hidup = sorted([h for h in hasil if h["ok"]], key=lambda x: x["ms"])
     mati = [h for h in hasil if not h["ok"]]
@@ -189,8 +181,7 @@ def chat_dengan_api_terbaik(msgs_api, prompt, q, mode, mood):
                 if r: return r, "Free Backup"
         except:
             continue
-    # LAST RESORT - kalau semua fail jugak, jangan keluar "semua API down", bagi jawapan local
-    return f"Eh sorry {prompt[:30]} tu aku tengah loading sikit. Cuba taip lagi sekali, atau tanya soalan lain. Aku tengah try sambung balik.", "Local"
+    return "Eh sorry, aku tengah loading sikit. Cuba taip lagi sekali.", "Local"
 
 if "user" not in st.session_state: st.session_state.user = None
 if "chats" not in st.session_state: st.session_state.chats = []
@@ -218,7 +209,6 @@ def save_group(msg):
     with open(GROUP_FILE, "w") as f: json.dump(data, f)
 
 st.set_page_config(page_title="Hayden AI", layout="wide")
-
 def set_background(mode):
     if mode == "premium":
         st.markdown("""
@@ -264,11 +254,9 @@ if st.session_state.user is None:
                 st.session_state.user = {"nama": nama, "umur": umur, "plan": "free", "pakej": "FREE", "expiry": None, "is_admin": False}
                 st.session_state.mode = "biasa"
             elif kod2 in st.session_state.kod_used:
-                st.error("Kod ni dah guna. Minta kod baru kat owner.")
-                st.stop()
+                st.error("Kod ni dah guna. Minta kod baru kat owner."); st.stop()
             elif kod2 not in KOD_MAP:
-                st.error("Kod salah. Check balik kod yang owner bagi.")
-                st.stop()
+                st.error("Kod salah. Check balik kod yang owner bagi."); st.stop()
             else:
                 info = HARGA[KOD_MAP[kod2]]
                 expiry = datetime.now() + timedelta(days=info["days"])
@@ -286,9 +274,7 @@ if user.get("expiry") and not is_owner:
     if datetime.now() > datetime.fromisoformat(user["expiry"]):
         st.warning("Pakej kau dah habis. Kau balik ke FREE.")
         user["plan"] = "free"; user["pakej"] = "FREE"; user["expiry"] = None; st.session_state.mode = "biasa"
-
 set_background(st.session_state.mode)
-
 if not st.session_state.api_auto_done:
     with st.spinner("Hayden tengah auto test semua API..."):
         hasil, urutan = test_api_senyap()
@@ -302,12 +288,7 @@ with st.sidebar:
     exp = f" • Sampai {datetime.fromisoformat(user['expiry']).strftime('%d/%m/%Y')}" if user.get("expiry") else ""
     st.write(f"👤 {user['nama']} • {user['umur']} thn • {user['pakej']}{exp}")
     if st.button("Log Keluar", use_container_width=True):
-        st.session_state.user = None
-        st.session_state.chats = []
-        st.session_state.current = None
-        st.session_state.api_auto_done = False
-        st.session_state.api_hasil = []
-        st.rerun()
+        st.session_state.user = None; st.session_state.chats = []; st.session_state.current = None; st.session_state.api_auto_done = False; st.session_state.api_hasil = []; st.rerun()
     if st.button("+ Chat Baru", use_container_width=True):
         st.session_state.current = None; st.rerun()
     st.write("**Mode:**")
@@ -352,10 +333,8 @@ with st.sidebar:
         st.write("🧪 **AUTO TEST API**")
         if len(st.session_state.api_hasil) > 0:
             for h in st.session_state.api_hasil:
-                if h["ok"]:
-                    st.write(f"✅ {h['nama']} HIDUP - {h['ms']}ms")
-                else:
-                    st.write(f"❌ {h['nama']} MATI - {h['err'][:60]}")
+                if h["ok"]: st.write(f"✅ {h['nama']} HIDUP - {h['ms']}ms")
+                else: st.write(f"❌ {h['nama']} MATI - {h['err'][:60]}")
         st.write("💬 **GROUP CHAT - ADMIN JE**")
         group = load_group()
         if len(group) == 0: st.write("Belum ada orang borak lagi.")
@@ -389,16 +368,12 @@ with st.sidebar:
 
 st.title(f"Hayden - {st.session_state.mode.upper()}")
 st.write(f"Hai {user['nama']}, aku Hayden.")
-
 if st.session_state.current is not None:
     chat = st.session_state.chats[st.session_state.current]
     for m in chat["messages"]:
-        if m["role"] == "user":
-            st.write(f"**Kau:** {m['text']}")
-        else:
-            st.write(f"**Hayden:** {m['text']}")
+        if m["role"] == "user": st.write(f"**Kau:** {m['text']}")
+        else: st.write(f"**Hayden:** {m['text']}")
         st.write("---")
-
 prompt = st.chat_input("Tanya Hayden apa-apa...")
 if prompt:
     now = time.time()
