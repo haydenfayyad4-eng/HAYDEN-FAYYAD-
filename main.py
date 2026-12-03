@@ -174,9 +174,7 @@ def padam_cookie():
     try:
         cookie_mgr.delete("hayden_nama"); cookie_mgr.delete("hayden_umur"); cookie_mgr.delete("hayden_jenis")
     except: pass
-for k,v in [("profile_done",False),("nama_pengguna",""),("umur_pengguna",0),("is_premium",False),("is_admin",False),("chat_biasa",[]),("login_nama",""),("login_umur",0),("cookie_dibaca",False),("admin_mode","PREMIUM"),("mode_chat","biasa"),("chat_id",str(int(time.time()))),("tajuk_chat","Chat Baru")]:
-if k not in st.session_state: st.session_state[k]=v
-if st.session_state.is_premium:
+for k, v in [("profile_done", False), ("nama_pengguna", ""), ("umur_pengguna", 0), ("is_premium", False), ("is_admin", False), ("chat_biasa", []), ("login_nama", ""), ("login_umur", 0), ("cookie_dibaca", False), ("admin_mode", "PREMIUM"), ("mode_chat", "biasa"), ("chat_id", str(int(time.time()))), ("tajuk_chat", "Chat Baru")]: st.session_state.setdefault(k, v)
     st.markdown("""<style>[data-testid="stAppViewContainer"]{background: linear-gradient(135deg,#0000CC 0%, #3B00FF 40%, #7B00FF 75%, #B800FF 100%) !important;}[data-testid="stSidebar"]{background:#1400A0 !important;}[data-testid="stSidebar"] *{color:#FFD700 !important;} [data-testid="stChatMessage"]{background:rgba(0,0,0,0.35) !important; border-radius:15px !important; border:1px solid #FFD700 !important;} h1,h2,h3,p,span,div{color:#FFD700 !important;} [data-testid="stChatMessage"] p{color:#FFD700 !important;}</style>""", unsafe_allow_html=True)
     st.title("Hayden AI - PREMIUM 👑" if st.session_state.mode_chat=="biasa" else "Hayden AI - GROUP CHAT 💬")
 else:
