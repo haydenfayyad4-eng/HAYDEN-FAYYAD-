@@ -1,4 +1,4 @@
-# ================= HAYDEN AI - main.py =================
+# ================= HAYDEN AI - main.py - BACKGROUND SATU PAGE =================
 import streamlit as st
 import requests, time, json, os, random, string, re
 from datetime import datetime, timedelta
@@ -34,11 +34,22 @@ LIMIT_BIASA_BAYAR = 100
 LIMIT_PREMIUM_TOTAL = 10000
 LIMIT_BIASA_TOTAL = 2200
 
+# Mood automatik - Hayden baca ayat user, dia tukar sendiri
+def kesan_mood_auto(text):
+    t = text.lower()
+    if any(k in t for k in ["sedih","sedihlah","nangis","menangis","stress","penat","letih","down","murung","rindu","kecewa","hampa","marah","benci","geram","tipu","tinggal","putus","sakit hati"]):
+        if any(k in t for k in ["kecewa","hampa","tipu","tinggal","putus","sakit hati","marah","benci","geram"]):
+            return "Kecewa"
+        return "Sedih"
+    if any(k in t for k in ["happy","gembira","best","seronok","syok","terbaik","mantap","padu","haha","hahaha","lol","love","suka","sayang","alhamdulillah","syukur","menang","lulus","berjaya"]):
+        return "Gembira"
+    return "Biasa"
+
 MOOD_PROMPT = {
     "Biasa": "Jawab macam biasa, santai, tolong betul-betul.",
-    "Gembira": "Kau tengah sangat gembira, happy, excited, banyak emoji, semangat, puji user.",
-    "Sedih": "Kau tengah sedih, perlahan, lembut, memahami, hiburkan user.",
-    "Kecewa": "Kau tengah kecewa, merajuk sikit, nada kecewa tapi still tolong.",
+    "Gembira": "Kau tengah sangat gembira sebab user happy, ikut happy, excited, semangat, puji user.",
+    "Sedih": "Kau tengah sedih sebab user sedih, perlahan, lembut, memahami, hiburkan user.",
+    "Kecewa": "Kau tengah kecewa sebab user kecewa, merajuk sikit, nada kecewa tapi still tolong dan pujuk.",
 }
 
 def buat_kod_auto(prefix):
@@ -53,20 +64,6 @@ def check_nama_pelik(nama):
     if nama.lower().replace(" ", "") in ["asdf","qwer","zxcv","xxx","test","123","hahaha","aaaa","zzzz"]: return "Nama tu pelik. Tulis nama betul."
     if re.search(r"(.)\1{3,}", nama.lower()): return "Nama pelik. Tulis nama betul."
     return None
-
-# ============ WARNA CHAT - NI JE TEMPAT WARNA ============
-def kotak_ai(text, mode):
-    text = str(text).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\n", "<br>")
-    if mode == "premium":
-        # PREMIUM: tulisan EMAS, background PURPLE + BIRU PEKAT
-        st.html(f'<div style="background:linear-gradient(135deg,#7B1FA2 0%,#1A237E 60%,#4A148C 100%);background-color:#4A148C;color:#FFD700;padding:16px;border-radius:14px;margin:10px 0;border:2px solid #FFD700;font-size:16px;line-height:1.6;"><div style="color:#FFD700;">{text}</div></div>')
-    else:
-        # BIASA: tulisan PUTIH, background BIRU LAUT
-        st.html(f'<div style="background:#0077B6;background-color:#0077B6;color:#FFFFFF;padding:16px;border-radius:14px;margin:10px 0;font-size:16px;line-height:1.6;"><div style="color:#FFFFFF;">{text}</div></div>')
-
-def kotak_user(text):
-    text = str(text).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\n", "<br>")
-    st.html(f'<div style="background:#FFFFFF;background-color:#FFFFFF;color:#000000;padding:14px;border-radius:14px;margin:10px 0;text-align:right;border:1px solid #CCCCCC;font-size:16px;line-height:1.6;">{text}</div>')
 
 if "user" not in st.session_state: st.session_state.user = None
 if "chats" not in st.session_state: st.session_state.chats = []
@@ -91,16 +88,41 @@ def save_group(msg):
     with open(GROUP_FILE, "w") as f: json.dump(data, f)
 
 st.set_page_config(page_title="Hayden AI", layout="wide")
-st.markdown("""
-<style>
-.stButton > button { background-color:#000000 !important; color:#FFFFFF !important; border:1px solid #555555 !important; border-radius:12px !important; }
-.stButton > button:hover { background-color:#222222 !important; }
-.stTextInput input, .stNumberInput input { background-color:#1a1a1a !important; color:white !important; }
-</style>
-""", unsafe_allow_html=True)
+
+# ============ BACKGROUND SATU PAGE - NI YANG KAU NAK ============
+# Kita set lepas tahu mode, kat bawah. Tapi untuk Opening, background hitam dulu.
+# Fungsi ni dipanggil lepas user masuk
+def set_background(mode):
+    if mode == "premium":
+        # PREMIUM: Background PURPLE + BIRU PEKAT, Tulisan EMAS
+        st.markdown("""
+        <style>
+        .stApp { background: linear-gradient(135deg, #7B1FA2 0%, #1A237E 55%, #4A148C 100%) !important; background-color: #4A148C !important; }
+        .stApp, .stApp p, .stApp h1, .stApp h2, .stApp h3, .stApp span, .stApp div { color: #FFD700 !important; }
+        .stApp .stButton > button { background-color: #000000 !important; color: #FFD700 !important; border: 1px solid #FFD700 !important; border-radius: 12px !important; }
+        .stApp input, .stApp textarea { background-color: #1a1a1a !important; color: #FFD700 !important; }
+        [data-testid="stSidebar"] { background: #2A0A4A !important; }
+        [data-testid="stSidebar"] * { color: #FFD700 !important; }
+        [data-testid="stChatInput"] { background: #1a1a1a !important; }
+        </style>
+        """, unsafe_allow_html=True)
+    else:
+        # BIASA: Background BIRU LAUT, Tulisan PUTIH
+        st.markdown("""
+        <style>
+        .stApp { background: #0077B6 !important; background-color: #0077B6 !important; }
+        .stApp, .stApp p, .stApp h1, .stApp h2, .stApp h3, .stApp span, .stApp div { color: #FFFFFF !important; }
+        .stApp .stButton > button { background-color: #000000 !important; color: #FFFFFF !important; border: 1px solid #FFFFFF !important; border-radius: 12px !important; }
+        .stApp input, .stApp textarea { background-color: #005f8f !important; color: #FFFFFF !important; }
+        [data-testid="stSidebar"] { background: #005f8f !important; }
+        [data-testid="stSidebar"] * { color: #FFFFFF !important; }
+        [data-testid="stChatInput"] { background: #005f8f !important; }
+        </style>
+        """, unsafe_allow_html=True)
 
 # ============ OPENING ============
 if st.session_state.user is None:
+    # Opening background hitam biasa je, tak kacau
     st.title("✨ Hayden AI")
     nama = st.text_input("👤 Nama Kau", placeholder="Contoh: Amir", key="open_nama")
     umur = st.number_input("🎂 Umur Kau", min_value=5, max_value=100, value=17, key="open_umur")
@@ -135,6 +157,9 @@ if user.get("expiry") and not is_owner:
     if datetime.now() > datetime.fromisoformat(user["expiry"]):
         st.warning("Pakej kau dah habis. Kau balik ke FREE.")
         user["plan"] = "free"; user["pakej"] = "FREE"; user["expiry"] = None; st.session_state.mode = "biasa"
+
+# Set background satu page ikut mode yang tengah on
+set_background(st.session_state.mode)
 
 with st.sidebar:
     st.title("✨ Hayden")
@@ -212,40 +237,22 @@ with st.sidebar:
             status = "✅ DAH GUNA" if k in st.session_state.kod_used else "🟢 BELUM GUNA"
             st.write(f"{k} = {HARGA[v]['label']} - {status}")
 
-# ============ CHAT UTAMA ============
+# ============ CHAT UTAMA - BACKGROUND DAH SET KAT ATAS ============
 st.title(f"Hayden - {st.session_state.mode.upper()}")
-
-# Banner ikut mode - sama warna dengan chat
-if st.session_state.mode == "premium":
-    st.html('<div style="background:linear-gradient(135deg,#7B1FA2 0%,#1A237E 60%,#4A148C 100%);background-color:#4A148C;color:#FFD700;padding:18px;border-radius:14px;text-align:center;border:2px solid #FFD700;font-size:20px;font-weight:bold;"><span style="color:#FFD700;">👑 HAYDEN PREMIUM - PURPLE + BIRU PEKAT + EMAS</span></div>')
-else:
-    st.html('<div style="background:#0077B6;background-color:#0077B6;color:#FFFFFF;padding:18px;border-radius:14px;text-align:center;font-size:20px;font-weight:bold;"><span style="color:#FFFFFF;">⚡ HAYDEN BIASA - BIRU LAUT + PUTIH</span></div>')
-
-# Hai pun ikut warna mode jugak
-if st.session_state.mode == "premium":
-    st.html(f'<div style="background:linear-gradient(135deg,#7B1FA2 0%,#1A237E 60%,#4A148C 100%);background-color:#4A148C;color:#FFD700;padding:12px;border-radius:12px;margin:10px 0;"><span style="color:#FFD700;">Hai {user["nama"]}, aku Hayden.</span></div>')
-else:
-    st.html(f'<div style="background:#0077B6;background-color:#0077B6;color:#FFFFFF;padding:12px;border-radius:12px;margin:10px 0;"><span style="color:#FFFFFF;">Hai {user["nama"]}, aku Hayden.</span></div>')
-
-# MOOD - KAT ATAS, BAWAH HAYDEN
-st.html(f'<div style="background-color:#111111;background:#111111;color:#FFFFFF;padding:12px;border-radius:14px;border:1px solid #333;margin-bottom:12px;">🎭 <b>Mood Hayden Sekarang: {st.session_state.mood}</b></div>')
-m1, m2, m3, m4 = st.columns(4)
-with m1:
-    if st.button("😐 Biasa", use_container_width=True): st.session_state.mood = "Biasa"; st.rerun()
-with m2:
-    if st.button("😊 Gembira", use_container_width=True): st.session_state.mood = "Gembira"; st.rerun()
-with m3:
-    if st.button("😢 Sedih", use_container_width=True): st.session_state.mood = "Sedih"; st.rerun()
-with m4:
-    if st.button("😞 Kecewa", use_container_width=True): st.session_state.mood = "Kecewa"; st.rerun()
+st.write(f"Hai {user['nama']}, aku Hayden.")
+# Mood tunjuk je, takde butang - Hayden tukar sendiri
+st.write(f"🎭 Mood Hayden: {st.session_state.mood} (Auto - ikut apa kau cakap)")
 
 if st.session_state.current is not None:
     chat = st.session_state.chats[st.session_state.current]
     for m in chat["messages"]:
+        # Chat takde kotak warna dah, sebab background page dah warna. Biar nampak bersih.
+        # User kanan, AI kiri
         if m["role"] == "user":
-            kotak_user(m["text"])
+            st.write(f"**Kau:** {m['text']}")
         else:
-            kotak_ai(m["text"], m.get("mode_saat_jawab", st.session_state.mode))
+            st.write(f"**Hayden:** {m['text']}")
+        st.write("---")
 
 prompt = st.chat_input("Tanya Hayden apa-apa...")
 if prompt:
@@ -253,6 +260,8 @@ if prompt:
     if now - st.session_state.last_send < 2:
         st.warning("Slow sikit, 2 saat."); st.stop()
     st.session_state.last_send = now
+    # Hayden kesan mood automatik dari ayat kau
+    st.session_state.mood = kesan_mood_auto(prompt)
     q = st.session_state.quota
     if not is_owner:
         if st.session_state.mode == "biasa":
