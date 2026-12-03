@@ -1,6 +1,6 @@
 # ================= HAYDEN AI - main.py UNTUK STREAMLIT =================
 import streamlit as st
-import requests, time
+import requests, time, json, os
 from datetime import datetime, timedelta
 
 CLOUDFLARE_ACCOUNT_ID = "ISI_ACCOUNT_ID"
@@ -8,6 +8,7 @@ CLOUDFLARE_TOKEN = "ISI_TOKEN"
 GROQ_KEYS = ["GROQ_KEY_1", "GROQ_KEY_2"]
 GEMINI_KEYS = ["GEMINI_KEY_1", "GEMINI_KEY_2"]
 OWNER_NAMA = "kaisar"
+GROUP_FILE = "hayden_group.json"
 
 HARGA = {
     "BIASA-7": {"label": "BIASA Seminggu", "price": 2, "days": 7, "plan": "biasa"},
@@ -34,119 +35,76 @@ LIMIT_BIASA_BAYAR = 100
 LIMIT_PREMIUM_TOTAL = 10000
 LIMIT_BIASA_TOTAL = 2200
 
+# Mood Hayden - ubah cara Hayden jawab
+MOOD_PROMPT = {
+    "Biasa": "Jawab macam biasa, santai, tolong betul-betul.",
+    "Gembira": "Kau tengah sangat gembira, happy, excited, banyak emoji, semangat, puji user, gelak sikit.",
+    "Sedih": "Kau tengah sedih, perlahan, lembut, memahami, cakap perlahan-lahan, hiburkan user.",
+    "Kecewa": "Kau tengah kecewa, merajuk sikit, nada kecewa tapi still tolong, cakap macam tengah kecil hati.",
+}
+
 if "user" not in st.session_state: st.session_state.user = None
 if "chats" not in st.session_state: st.session_state.chats = []
 if "current" not in st.session_state: st.session_state.current = None
 if "mode" not in st.session_state: st.session_state.mode = "biasa"
+if "mood" not in st.session_state: st.session_state.mood = "Biasa"
 if "quota" not in st.session_state: st.session_state.quota = {"date": datetime.now().strftime("%Y-%m-%d"), "premium_used": 0, "biasa_used": 0, "groq_used": 0, "gemini_used": 0, "my_biasa_used": 0}
 if "kod_used" not in st.session_state: st.session_state.kod_used = []
 if "last_send" not in st.session_state: st.session_state.last_send = 0
 if st.session_state.quota["date"] != datetime.now().strftime("%Y-%m-%d"):
     st.session_state.quota = {"date": datetime.now().strftime("%Y-%m-%d"), "premium_used": 0, "biasa_used": 0, "groq_used": 0, "gemini_used": 0, "my_biasa_used": 0}
 
+def load_group():
+    if os.path.exists(GROUP_FILE):
+        try:
+            with open(GROUP_FILE, "r") as f: return json.load(f)
+        except: return []
+    return []
+def save_group(msg):
+    data = load_group()
+    data.append(msg)
+    # Simpan 100 terakhir je, tak bagi berat
+    data = data[-100:]
+    with open(GROUP_FILE, "w") as f: json.dump(data, f)
+
 st.set_page_config(page_title="Hayden AI", layout="wide")
-
-# ============ WARNA - KOTAK TEKAN HITAM, AI IKUT MODE ============
-mode_now = st.session_state.mode
-# Kalau kat opening, default biasa dulu
-if st.session_state.user is None:
-    mode_now = "biasa"
-
-# CSS - Semua button hitam, chat AI ikut mode
-st.markdown(f"""
+st.markdown("""
 <style>
-/* Semua button hitam */
-.stButton > button {{
-    background-color: #000000 !important;
-    color: #ffffff !important;
-    border: 1px solid #333333 !important;
-    border-radius: 10px !important;
-}}
-.stButton > button:hover {{
-    background-color: #1a1a1a !important;
-    color: #ffffff !important;
-}}
-/* Input */
-.stTextInput input, .stNumberInput input, .stSelectbox div[data-baseweb="select"] {{
-    background-color: #1a1a1a !important;
-    color: white !important;
-}}
-/* Chat AI - BIASA = Biru Laut, tulisan Putih */
-.chat-biasa {{
-    background: #0077B6 !important;
-    color: #ffffff !important;
-    padding: 12px 14px;
-    border-radius: 14px;
-    margin: 8px 0;
-    line-height: 1.5;
-    white-space: pre-wrap;
-}}
-/* Chat AI - PREMIUM = Purple campur Biru Pekat, tulisan Emas */
-.chat-premium {{
-    background: linear-gradient(135deg, #6A0DAD 0%, #1A237E 50%, #4A148C 100%) !important;
-    color: #FFD700 !important;
-    padding: 12px 14px;
-    border-radius: 14px;
-    margin: 8px 0;
-    line-height: 1.5;
-    white-space: pre-wrap;
-    border: 1px solid #FFD700;
-}}
-.chat-user {{
-    background: #ffffff !important;
-    color: #000000 !important;
-    padding: 12px 14px;
-    border-radius: 14px;
-    margin: 8px 0;
-    line-height: 1.5;
-    white-space: pre-wrap;
-    text-align: right;
-}}
+.stButton > button { background-color: #000000 !important; color: #ffffff !important; border: 1px solid #333333 !important; border-radius: 10px !important; }
+.stButton > button:hover { background-color: #1a1a1a !important; }
+.stTextInput input, .stNumberInput input, .stSelectbox div[data-baseweb="select"] { background-color: #1a1a1a !important; color: white !important; }
+.chat-biasa { background: #0077B6 !important; color: #ffffff !important; padding: 12px 14px; border-radius: 14px; margin: 8px 0; line-height: 1.5; white-space: pre-wrap; }
+.chat-premium { background: linear-gradient(135deg, #6A0DAD 0%, #1A237E 50%, #4A148C 100%) !important; color: #FFD700 !important; padding: 12px 14px; border-radius: 14px; margin: 8px 0; line-height: 1.5; white-space: pre-wrap; border: 1px solid #FFD700; }
+.chat-user { background: #ffffff !important; color: #000000 !important; padding: 12px 14px; border-radius: 14px; margin: 8px 0; line-height: 1.5; white-space: pre-wrap; text-align: right; }
+.mood-box { background: #1a1a1a; padding: 12px; border-radius: 12px; margin-top: 20px; text-align: center; }
 </style>
 """, unsafe_allow_html=True)
 
-# ============ OPENING - DAH BUANG JADUAL & KOTAK BIRU ============
+# ============ OPENING ============
 if st.session_state.user is None:
     st.title("✨ Hayden AI")
     st.write("Isi dulu sebelum masuk. Sekali je.")
     nama = st.text_input("Nama Kau", placeholder="Contoh: Amir")
     umur = st.number_input("Umur Kau", min_value=1, max_value=100, value=17)
-    pakej = st.selectbox("Pilih Pakej Kau Nak", ["FREE - 50 chat sehari",
-        "BIASA-7 - BIASA Seminggu RM2", "BIASA-14 - BIASA 2 Minggu RM4", "BIASA-21 - BIASA 3 Minggu RM5", "BIASA-30 - BIASA Sebulan RM8",
-        "PREMIUM-7 - PREMIUM Seminggu RM5", "PREMIUM-14 - PREMIUM 2 Minggu RM7", "PREMIUM-21 - PREMIUM 3 Minggu RM9", "PREMIUM-30 - PREMIUM Sebulan RM12"])
-    kod = st.text_input("Kod Pembayaran (Kalau Beli Pakej)", placeholder="Contoh: HAYDEN-B7-XXXX")
-
-    col1, col2 = st.columns(2)
-    with col1:
-        if st.button("Masuk FREE", use_container_width=True):
-            if not nama:
-                st.error("Isi Nama dulu bos.")
+    kod = st.text_input("Kod Pembayaran (Kalau Ada)", placeholder="Contoh: HAYDEN-B7-XXXX - Kosongkan kalau FREE")
+    if st.button("Masuk", use_container_width=True):
+        if not nama: st.error("Isi Nama dulu bos.")
+        else:
+            kod2 = kod.strip().upper()
+            if nama.strip().lower() == OWNER_NAMA.lower():
+                st.session_state.user = {"nama": nama, "umur": umur, "plan": "premium", "pakej": "OWNER", "expiry": None}
+                st.session_state.mode = "premium"; st.rerun()
+            if not kod2:
+                st.session_state.user = {"nama": nama, "umur": umur, "plan": "free", "pakej": "FREE", "expiry": None}
+                st.session_state.mode = "biasa"; st.rerun()
+            if kod2 in st.session_state.kod_used: st.error("Kod ni dah guna.")
+            elif kod2 not in KOD_MAP: st.error("Kod salah.")
             else:
-                is_owner = (nama.strip().lower() == OWNER_NAMA.lower())
-                st.session_state.user = {"nama": nama, "umur": umur, "plan": "premium" if is_owner else "free", "pakej": "OWNER" if is_owner else "FREE", "expiry": None}
-                st.session_state.mode = "premium" if is_owner else "biasa"
-                st.rerun()
-    with col2:
-        if st.button("Saya Dah Bayar - Aktifkan Pakej", use_container_width=True):
-            if not nama:
-                st.error("Isi Nama dulu.")
-            elif pakej.startswith("FREE"):
-                st.error("Kau pilih FREE, tekan Masuk FREE je.")
-            else:
-                pakej_code = pakej.split(" - ")[0]
-                kod2 = kod.strip().upper()
-                if not kod2: st.error("Masukkan Kod Pembayaran.")
-                elif kod2 in st.session_state.kod_used: st.error("Kod ni dah guna.")
-                elif kod2 not in KOD_MAP: st.error("Kod salah.")
-                elif KOD_MAP[kod2] != pakej_code: st.error(f"Kod ni untuk {HARGA[KOD_MAP[kod2]]['label']}.")
-                else:
-                    info = HARGA[pakej_code]
-                    expiry = datetime.now() + timedelta(days=info["days"])
-                    st.session_state.kod_used.append(kod2)
-                    st.session_state.user = {"nama": nama, "umur": umur, "plan": info["plan"], "pakej": info["label"], "expiry": expiry.isoformat()}
-                    st.session_state.mode = info["plan"]
-                    st.success(f"Ngam {nama}! {info['label']} ON sampai {expiry.strftime('%d/%m/%Y')}")
-                    st.rerun()
+                info = HARGA[KOD_MAP[kod2]]
+                expiry = datetime.now() + timedelta(days=info["days"])
+                st.session_state.kod_used.append(kod2)
+                st.session_state.user = {"nama": nama, "umur": umur, "plan": info["plan"], "pakej": info["label"], "expiry": expiry.isoformat()}
+                st.session_state.mode = info["plan"]; st.success(f"Ngam {nama}! {info['label']} ON sampai {expiry.strftime('%d/%m/%Y')}"); st.rerun()
     st.stop()
 
 user = st.session_state.user
@@ -154,9 +112,9 @@ is_owner = (user["nama"].strip().lower() == OWNER_NAMA.lower())
 if user.get("expiry") and not is_owner:
     if datetime.now() > datetime.fromisoformat(user["expiry"]):
         st.warning("Pakej kau dah habis. Kau balik ke FREE.")
-        user["plan"] = "free"; user["pakej"] = "FREE"; user["expiry"] = None
-        st.session_state.mode = "biasa"
+        user["plan"] = "free"; user["pakej"] = "FREE"; user["expiry"] = None; st.session_state.mode = "biasa"
 
+# ============ SIDEBAR ============
 with st.sidebar:
     st.title("✨ Hayden")
     exp = f" • Sampai {datetime.fromisoformat(user['expiry']).strftime('%d/%m/%Y')}" if user.get("expiry") else ""
@@ -173,15 +131,14 @@ with st.sidebar:
             if is_owner or user.get("plan") == "premium":
                 st.session_state.mode = "premium"; st.rerun()
             else:
-                st.warning("Nak PREMIUM? Pilih pakej bawah, bayar, masuk kod.")
-                pakej_baru = st.selectbox("Pilih Pakej Premium", ["PREMIUM-7 - Seminggu RM5", "PREMIUM-14 - 2 Minggu RM7", "PREMIUM-21 - 3 Minggu RM9", "PREMIUM-30 - Sebulan RM12"], key="up_pakej")
-                kod_baru = st.text_input("Kod Pembayaran", key="up_kod")
+                st.warning("Nak PREMIUM? Bayar dulu, masuk Kod.")
+                kod_baru = st.text_input("Kod Premium", key="up_kod")
                 if st.button("Aktifkan Premium"):
-                    pc = pakej_baru.split(" - ")[0]; k2 = kod_baru.strip().upper()
+                    k2 = kod_baru.strip().upper()
                     if k2 in st.session_state.kod_used: st.error("Kod dah guna.")
-                    elif k2 not in KOD_MAP or KOD_MAP[k2] != pc: st.error("Kod salah.")
+                    elif k2 not in KOD_MAP or HARGA[KOD_MAP[k2]]["plan"] != "premium": st.error("Kod ni bukan Premium / salah.")
                     else:
-                        info = HARGA[pc]; expiry = datetime.now() + timedelta(days=info["days"])
+                        info = HARGA[KOD_MAP[k2]]; expiry = datetime.now() + timedelta(days=info["days"])
                         st.session_state.kod_used.append(k2)
                         user["plan"] = "premium"; user["pakej"] = info["label"]; user["expiry"] = expiry.isoformat()
                         st.session_state.mode = "premium"; st.success("Premium ON"); st.rerun()
@@ -195,14 +152,72 @@ with st.sidebar:
         left = limit - q["my_biasa_used"]
         st.write(f"⚡ {user['pakej']} - {user['nama']} | {left} / {limit} lagi hari ni")
         st.progress(max(0, left/limit))
-    st.write("**Recents**")
+
+    # ---- SIDEBAR UNTUK USER - RECENTS SORANG SATU USER JE ----
+    # Tajuk ikut apa user tu borak, orang lain tak nampak
+    st.write(f"**Recents - {user['nama']}**")
+    if len(st.session_state.chats) == 0:
+        st.write("Belum ada chat lagi.")
     for idx, ch in enumerate(reversed(st.session_state.chats)):
         real_idx = len(st.session_state.chats)-1-idx
-        if st.button(ch["title"], key=f"recent_{real_idx}", use_container_width=True):
+        # Tajuk = apa user borak pertama kali dalam chat tu
+        title = ch.get("title", "Chat Baru")
+        if st.button(title, key=f"recent_{user['nama']}_{real_idx}", use_container_width=True):
             st.session_state.current = real_idx; st.rerun()
 
-st.title(f"Hayden - {st.session_state.mode.upper()}")
+    # ---- SIDEBAR PRIVATE ADMIN SAHAJA ----
+    if is_owner:
+        st.divider()
+        st.write("🔒 **PRIVATE - ADMIN SAHAJA**")
+        # GROUP CHAT - Admin nampak semua orang borak apa
+        st.write("💬 **GROUP CHAT - Semua User**")
+        group = load_group()
+        if len(group) == 0:
+            st.write("Belum ada orang borak lagi.")
+        else:
+            for g in group[-20:]:
+                st.write(f"**{g.get('nama','?')}** ({g.get('mode','')}): {g.get('text','')[:80]}")
+        if st.button("Clear Group Chat"):
+            if os.path.exists(GROUP_FILE): os.remove(GROUP_FILE)
+            st.rerun()
 
+        st.divider()
+        st.write("💰 **PAKEJ**")
+        st.write("**BIASA**")
+        st.write("Seminggu RM2 | 2 Minggu RM4")
+        st.write("3 Minggu RM5 | Sebulan RM8")
+        st.write("**PREMIUM**")
+        st.write("Seminggu RM5 | 2 Minggu RM7")
+        st.write("3 Minggu RM9 | Sebulan RM12")
+
+        st.divider()
+        st.write("🎟️ **BUAT KOD BIASA**")
+        pakej_biasa = st.selectbox("Pilih Pakej Biasa", ["BIASA-7", "BIASA-14", "BIASA-21", "BIASA-30"], key="admin_biasa_pakej")
+        kod_biasa = st.text_input("Kod Biasa Baru", placeholder="Contoh: HAYDEN-B7-ALI", key="admin_biasa_kod")
+        if st.button("Tambah Kod Biasa"):
+            if kod_biasa.strip():
+                KOD_MAP[kod_biasa.strip().upper()] = pakej_biasa
+                st.success(f"Kod Biasa {kod_biasa.strip().upper()} untuk {HARGA[pakej_biasa]['label']} dah tambah.")
+                st.rerun()
+            else: st.error("Taip kod dulu.")
+
+        st.write("👑 **BUAT KOD PREMIUM**")
+        pakej_prem = st.selectbox("Pilih Pakej Premium", ["PREMIUM-7", "PREMIUM-14", "PREMIUM-21", "PREMIUM-30"], key="admin_prem_pakej")
+        kod_prem = st.text_input("Kod Premium Baru", placeholder="Contoh: HAYDEN-P7-ALI", key="admin_prem_kod")
+        if st.button("Tambah Kod Premium"):
+            if kod_prem.strip():
+                KOD_MAP[kod_prem.strip().upper()] = pakej_prem
+                st.success(f"Kod Premium {kod_prem.strip().upper()} untuk {HARGA[pakej_prem]['label']} dah tambah.")
+                st.rerun()
+            else: st.error("Taip kod dulu.")
+
+        st.write("**Senarai Kod:**")
+        for k, v in KOD_MAP.items():
+            status = "✅ DAH GUNA" if k in st.session_state.kod_used else "🟢 BELUM GUNA"
+            st.write(f"{k} = {HARGA[v]['label']} - {status}")
+
+# ============ CHAT UTAMA ============
+st.title(f"Hayden - {st.session_state.mode.upper()}")
 if st.session_state.current is not None:
     chat = st.session_state.chats[st.session_state.current]
     for m in chat["messages"]:
@@ -233,12 +248,18 @@ if prompt:
         st.session_state.current = len(st.session_state.chats)-1
     chat = st.session_state.chats[st.session_state.current]
     chat["messages"].append({"role": "user", "text": prompt})
+    # Simpan kat Group Chat untuk admin nampak
+    save_group({"nama": user["nama"], "mode": st.session_state.mode, "text": prompt, "time": datetime.now().strftime("%H:%M")})
     if st.session_state.mode == "premium": q["premium_used"] += 1
     else: q["biasa_used"] += 1; q["my_biasa_used"] += 1
     with st.spinner("Hayden tengah fikir..."):
         reply = ""
         try:
-            msgs_api = [{"role": "assistant" if m["role"] in ["assistant","ai"] else "user", "content": m["text"]} for m in chat["messages"]]
+            # Mood Hayden masuk kat sini - dia ikut mood yang user pilih kat bawah
+            mood_text = MOOD_PROMPT.get(st.session_state.mood, MOOD_PROMPT["Biasa"])
+            msgs_api = [{"role": "system", "content": f"Kau Hayden AI. Mood kau sekarang: {st.session_state.mood}. {mood_text} Cakap Bahasa Melayu santai macam kawan."}]
+            for m in chat["messages"]:
+                msgs_api.append({"role": "assistant" if m["role"] in ["assistant","ai"] else "user", "content": m["text"]})
             if st.session_state.mode == "premium":
                 url = f"https://api.cloudflare.com/client/v4/accounts/{CLOUDFLARE_ACCOUNT_ID}/ai/run/@cf/meta/llama-3.1-8b-instruct"
                 r = requests.post(url, headers={"Authorization": f"Bearer {CLOUDFLARE_TOKEN}", "Content-Type": "application/json"}, json={"messages": msgs_api}, timeout=30)
@@ -253,10 +274,30 @@ if prompt:
                 if not reply and q["gemini_used"] < 200:
                     q["gemini_used"] += 1
                     key = GEMINI_KEYS[q["gemini_used"] % 2]
-                    r = requests.post(f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={key}", json={"contents": [{"parts": [{"text": prompt}]}]}, timeout=30)
+                    r = requests.post(f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={key}", json={"contents": [{"parts": [{"text": f"[{st.session_state.mood}] {prompt}"}]}]}, timeout=30)
                     reply = r.json()["candidates"][0]["content"]["parts"][0]["text"]
                 if not reply: reply = "Kuota Biasa habis."
         except Exception as e:
             reply = f"Error: {e}"
         chat["messages"].append({"role": "assistant", "text": reply})
     st.rerun()
+
+# ============ MOOD HAYDEN - LETAK KAT HABIS SEKALI, BAWAH HAYDEN AI ============
+st.divider()
+st.markdown('<div class="mood-box">', unsafe_allow_html=True)
+st.write(f"🎭 **Mood Hayden Sekarang: {st.session_state.mood}**")
+st.write("Pilih mood Hayden nak jadi macam mana:")
+m1, m2, m3, m4 = st.columns(4)
+with m1:
+    if st.button("😐 Biasa", use_container_width=True):
+        st.session_state.mood = "Biasa"; st.rerun()
+with m2:
+    if st.button("😊 Gembira", use_container_width=True):
+        st.session_state.mood = "Gembira"; st.rerun()
+with m3:
+    if st.button("😢 Sedih", use_container_width=True):
+        st.session_state.mood = "Sedih"; st.rerun()
+with m4:
+    if st.button("😞 Kecewa", use_container_width=True):
+        st.session_state.mood = "Kecewa"; st.rerun()
+st.markdown('</div>', unsafe_allow_html=True)
