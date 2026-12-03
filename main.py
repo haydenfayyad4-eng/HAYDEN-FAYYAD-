@@ -1,4 +1,4 @@
-# ================= HAYDEN AI - main.py - TEST SEMUA API + AUTO LAJU =================
+# ================= HAYDEN AI - main.py - AUTO TEST + GROUP CHAT ADMIN JE =================
 import streamlit as st
 import requests, time, json, os, random, string, re
 from datetime import datetime, timedelta
@@ -64,54 +64,58 @@ def check_nama_pelik(nama):
     if re.search(r"(.)\1{3,}", nama.lower()): return "Nama pelik. Tulis nama betul."
     return None
 
-# ============ TEST SEMUA API - NI YANG KAU NAK BAGI MEMBER TEST ============
-def test_satu_api(nama_api, func):
-    mula = time.time()
-    try:
-        hasil = func()
-        masa = int((time.time() - mula) * 1000)
-        if hasil and len(hasil.strip()) > 0:
-            return {"nama": nama_api, "ok": True, "ms": masa, "reply": hasil[:80], "err": ""}
-        else:
-            return {"nama": nama_api, "ok": False, "ms": masa, "reply": "", "err": "Balas kosong"}
-    except Exception as e:
-        masa = int((time.time() - mula) * 1000)
-        return {"nama": nama_api, "ok": False, "ms": masa, "reply": "", "err": str(e)[:100]}
+# ============ AUTO TEST API - TAKDE BUTANG, AI TEST SENDIRI ============
+def test_api_senyap():
+    # Test semua, return list + urutan paling laju
+    def cuba(nama, fn):
+        mula = time.time()
+        try:
+            r = fn()
+            ms = int((time.time()-mula)*1000)
+            if r and len(str(r).strip()) > 0:
+                return {"nama": nama, "ok": True, "ms": ms, "reply": str(r)[:60], "err": ""}
+            return {"nama": nama, "ok": False, "ms": ms, "reply": "", "err": "Balas kosong"}
+        except Exception as e:
+            return {"nama": nama, "ok": False, "ms": int((time.time()-mula)*1000), "reply": "", "err": str(e)[:100]}
+    def cf():
+        url = f"https://api.cloudflare.com/client/v4/accounts/{CLOUDFLARE_ACCOUNT_ID}/ai/run/@cf/meta/llama-3.1-8b-instruct"
+        r = requests.post(url, headers={"Authorization": f"Bearer {CLOUDFLARE_TOKEN}", "Content-Type": "application/json"}, json={"messages": [{"role": "user", "content": "Hi"}]}, timeout=10)
+        j = r.json()
+        if "result" in j and j["result"] and "response" in j["result"]: return j["result"]["response"]
+        raise Exception(str(j)[:100])
+    def groq33():
+        r = requests.post("https://api.groq.com/openai/v1/chat/completions", headers={"Authorization": f"Bearer {GROQ_KEYS[0]}", "Content-Type": "application/json"}, json={"model": "llama-3.3-70b-versatile", "messages": [{"role": "user", "content": "Hi"}], "max_tokens": 20}, timeout=10)
+        j = r.json()
+        if "choices" in j: return j["choices"][0]["message"]["content"]
+        raise Exception(str(j)[:100])
+    def groq31():
+        r = requests.post("https://api.groq.com/openai/v1/chat/completions", headers={"Authorization": f"Bearer {GROQ_KEYS[0]}", "Content-Type": "application/json"}, json={"model": "llama-3.1-8b-instant", "messages": [{"role": "user", "content": "Hi"}], "max_tokens": 20}, timeout=10)
+        j = r.json()
+        if "choices" in j: return j["choices"][0]["message"]["content"]
+        raise Exception(str(j)[:100])
+    def gem20():
+        r = requests.post(f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={GEMINI_KEYS[0]}", json={"contents": [{"parts": [{"text": "Hi"}]}]}, timeout=10)
+        j = r.json()
+        if "candidates" in j and len(j["candidates"]) > 0: return j["candidates"][0]["content"]["parts"][0].get("text", "")
+        raise Exception(str(j)[:100])
+    def gem15():
+        r = requests.post(f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={GEMINI_KEYS[0]}", json={"contents": [{"parts": [{"text": "Hi"}]}]}, timeout=10)
+        j = r.json()
+        if "candidates" in j and len(j["candidates"]) > 0: return j["candidates"][0]["content"]["parts"][0].get("text", "")
+        raise Exception(str(j)[:100])
+    hasil = [cuba("cloudflare", cf), cuba("groq-llama-3.3", groq33), cuba("groq-llama-3.1", groq31), cuba("gemini-2.0", gem20), cuba("gemini-1.5", gem15)]
+    hidup = sorted([h for h in hasil if h["ok"]], key=lambda x: x["ms"])
+    mati = [h for h in hasil if not h["ok"]]
+    urutan = [h["nama"] for h in hidup] + [h["nama"] for h in mati]
+    return hasil, urutan
 
-def panggil_cloudflare_raw():
-    url = f"https://api.cloudflare.com/client/v4/accounts/{CLOUDFLARE_ACCOUNT_ID}/ai/run/@cf/meta/llama-3.1-8b-instruct"
-    r = requests.post(url, headers={"Authorization": f"Bearer {CLOUDFLARE_TOKEN}", "Content-Type": "application/json"}, json={"messages": [{"role": "user", "content": "Hi"}]}, timeout=15)
-    j = r.json()
-    if "result" in j and j["result"] and "response" in j["result"]:
-        return j["result"]["response"]
-    raise Exception(str(j)[:120])
-
-def panggil_groq_raw(model, key):
-    r = requests.post("https://api.groq.com/openai/v1/chat/completions", headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"}, json={"model": model, "messages": [{"role": "user", "content": "Hi"}], "max_tokens": 30}, timeout=15)
-    j = r.json()
-    if "choices" in j and len(j["choices"]) > 0:
-        return j["choices"][0]["message"]["content"]
-    raise Exception(str(j)[:120])
-
-def panggil_gemini_raw(model, key):
-    r = requests.post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}", json={"contents": [{"parts": [{"text": "Hi"}]}]}, timeout=15)
-    j = r.json()
-    if "candidates" in j and len(j["candidates"]) > 0 and "content" in j["candidates"][0]:
-        return j["candidates"][0]["content"]["parts"][0].get("text", "")
-    raise Exception(str(j)[:120])
-
-# Fungsi chat sebenar - pakai hasil test, yang laju dulu
 def chat_dengan_api_terbaik(msgs_api, prompt, q, mode):
-    # Susun ikut test terakhir - yang hidup + laju dulu, kalau takde test lagi, ikut default
     urutan = st.session_state.get("api_urutan", ["cloudflare", "groq-llama-3.3", "groq-llama-3.1", "gemini-2.0", "gemini-1.5"])
     if mode == "biasa":
-        # Biasa jangan pakai Cloudflare dulu, pakai Groq / Gemini yang free
         urutan = [x for x in urutan if x != "cloudflare"] + ["cloudflare"]
     for nama in urutan:
         try:
             if nama == "cloudflare":
-                r = panggil_cloudflare_raw()
-                # Cloudflare test pakai Hi je, untuk chat sebenar kena panggil balik dengan msgs penuh
                 url = f"https://api.cloudflare.com/client/v4/accounts/{CLOUDFLARE_ACCOUNT_ID}/ai/run/@cf/meta/llama-3.1-8b-instruct"
                 rr = requests.post(url, headers={"Authorization": f"Bearer {CLOUDFLARE_TOKEN}", "Content-Type": "application/json"}, json={"messages": msgs_api}, timeout=30)
                 jj = rr.json()
@@ -154,6 +158,7 @@ if "last_send" not in st.session_state: st.session_state.last_send = 0
 if "kod_terbaru" not in st.session_state: st.session_state.kod_terbaru = ""
 if "api_hasil" not in st.session_state: st.session_state.api_hasil = []
 if "api_urutan" not in st.session_state: st.session_state.api_urutan = ["cloudflare", "groq-llama-3.3", "groq-llama-3.1", "gemini-2.0", "gemini-1.5"]
+if "api_auto_done" not in st.session_state: st.session_state.api_auto_done = False
 if st.session_state.quota["date"] != datetime.now().strftime("%Y-%m-%d"):
     st.session_state.quota = {"date": datetime.now().strftime("%Y-%m-%d"), "premium_used": 0, "biasa_used": 0, "groq_used": 0, "gemini_used": 0, "my_biasa_used": 0}
 
@@ -193,6 +198,7 @@ def set_background(mode):
         </style>
         """, unsafe_allow_html=True)
 
+# ============ OPENING ============
 if st.session_state.user is None:
     st.title("✨ Hayden AI")
     nama = st.text_input("👤 Nama Kau", placeholder="Contoh: Amir", key="open_nama")
@@ -203,27 +209,44 @@ if st.session_state.user is None:
         if err_nama: st.error(err_nama)
         else:
             kod2 = kod.strip().upper()
+            # Reset admin setiap kali login baru - ni yang betulkan bug Adam nampak admin
+            is_admin_baru = False
             if kod2 == ADMIN_KOD_RAHSIA:
+                is_admin_baru = True
+            if nama.strip().lower() == OWNER_NAMA.lower() and kod2 == ADMIN_KOD_RAHSIA:
+                is_admin_baru = True
+            # Kalau nama kaisar tapi tak masuk kod admin, dia BUKAN admin penuh - dia user biasa premium je
+            # Nak jadi admin mesti masuk kod admin tu. Ni yang buat Adam takkan jadi admin tiba-tiba.
+            if is_admin_baru:
                 st.session_state.user = {"nama": nama, "umur": umur, "plan": "premium", "pakej": "OWNER", "expiry": None, "is_admin": True}
-                st.session_state.mode = "premium"; st.success("Selamat Datang Admin!"); st.rerun()
+                st.session_state.mode = "premium"
             elif nama.strip().lower() == OWNER_NAMA.lower():
-                st.session_state.user = {"nama": nama, "umur": umur, "plan": "premium", "pakej": "OWNER", "expiry": None, "is_admin": True}
-                st.session_state.mode = "premium"; st.rerun()
+                st.session_state.user = {"nama": nama, "umur": umur, "plan": "premium", "pakej": "OWNER", "expiry": None, "is_admin": False}
+                st.session_state.mode = "premium"
             elif not kod2:
                 st.session_state.user = {"nama": nama, "umur": umur, "plan": "free", "pakej": "FREE", "expiry": None, "is_admin": False}
-                st.session_state.mode = "biasa"; st.rerun()
-            elif kod2 in st.session_state.kod_used: st.error("Kod ni dah guna. Minta kod baru kat owner.")
-            elif kod2 not in KOD_MAP: st.error("Kod salah. Check balik kod yang owner bagi.")
+                st.session_state.mode = "biasa"
+            elif kod2 in st.session_state.kod_used:
+                st.error("Kod ni dah guna. Minta kod baru kat owner.")
+                st.stop()
+            elif kod2 not in KOD_MAP:
+                st.error("Kod salah. Check balik kod yang owner bagi.")
+                st.stop()
             else:
                 info = HARGA[KOD_MAP[kod2]]
                 expiry = datetime.now() + timedelta(days=info["days"])
                 st.session_state.kod_used.append(kod2)
                 st.session_state.user = {"nama": nama, "umur": umur, "plan": info["plan"], "pakej": info["label"], "expiry": expiry.isoformat(), "is_admin": False}
-                st.session_state.mode = info["plan"]; st.success(f"Ngam {nama}! {info['label']} ON sampai {expiry.strftime('%d/%m/%Y')}"); st.rerun()
+                st.session_state.mode = info["plan"]
+            # Reset auto test untuk login baru
+            st.session_state.api_auto_done = False
+            st.session_state.api_hasil = []
+            st.rerun()
     st.stop()
 
 user = st.session_state.user
-is_owner = user.get("is_admin") or (user["nama"].strip().lower() == OWNER_NAMA.lower())
+# KUNCI ADMIN BETUL-BETUL - hanya True kalau is_admin == True, bukan sebab nama je
+is_owner = (user.get("is_admin") is True)
 if user.get("expiry") and not is_owner:
     if datetime.now() > datetime.fromisoformat(user["expiry"]):
         st.warning("Pakej kau dah habis. Kau balik ke FREE.")
@@ -231,10 +254,26 @@ if user.get("expiry") and not is_owner:
 
 set_background(st.session_state.mode)
 
+# ============ AUTO TEST - AI TEST SENDIRI BILA MASUK, TAKDE BUTANG ============
+if not st.session_state.api_auto_done:
+    with st.spinner("Hayden tengah auto test semua API..."):
+        hasil, urutan = test_api_senyap()
+        st.session_state.api_hasil = hasil
+        st.session_state.api_urutan = urutan
+        st.session_state.api_auto_done = True
+    st.rerun()
+
 with st.sidebar:
     st.title("✨ Hayden")
     exp = f" • Sampai {datetime.fromisoformat(user['expiry']).strftime('%d/%m/%Y')}" if user.get("expiry") else ""
     st.write(f"👤 {user['nama']} • {user['umur']} thn • {user['pakej']}{exp}")
+    if st.button("Log Keluar", use_container_width=True):
+        st.session_state.user = None
+        st.session_state.chats = []
+        st.session_state.current = None
+        st.session_state.api_auto_done = False
+        st.session_state.api_hasil = []
+        st.rerun()
     if st.button("+ Chat Baru", use_container_width=True):
         st.session_state.current = None; st.rerun()
     st.write("**Mode:**")
@@ -268,13 +307,6 @@ with st.sidebar:
         st.write(f"⚡ {user['pakej']} - {user['nama']} | {left} / {limit} lagi hari ni")
         st.progress(max(0, left/limit))
 
-    # Status API untuk semua orang nampak - member test boleh tengok
-    if len(st.session_state.api_hasil) > 0:
-        st.write("**📡 Status API:**")
-        for h in st.session_state.api_hasil:
-            ikon = "✅" if h["ok"] else "❌"
-            st.write(f"{ikon} {h['nama']} - {h['ms']}ms")
-
     st.write(f"**Recents - {user['nama']}**")
     if len(st.session_state.chats) == 0: st.write("Belum ada chat lagi.")
     for idx, ch in enumerate(reversed(st.session_state.chats)):
@@ -282,39 +314,23 @@ with st.sidebar:
         if st.button(ch.get("title", "Chat Baru"), key=f"recent_{user['nama']}_{real_idx}", use_container_width=True):
             st.session_state.current = real_idx; st.rerun()
 
+    # ============ PRIVATE ADMIN SAHAJA - KUNCI DUA LAPIS ============
+    # Kalau bukan admin, code bawah ni LANGSUNG tak jalan, Adam takkan nampak
     if is_owner:
         st.divider()
         st.write("🔒 **PRIVATE - ADMIN SAHAJA**")
-        # ============ TEST SEMUA API - ADMIN JE ============
-        st.write("🧪 **TEST SEMUA API**")
-        st.write("Tekan ni, Hayden test Cloudflare, Groq, Gemini semua. Yang laju dia pakai dulu.")
-        if st.button("🚀 TEST SEMUA API SEKARANG", use_container_width=True):
-            hasil = []
-            with st.spinner("Tengah test semua API..."):
-                hasil.append(test_satu_api("cloudflare", panggil_cloudflare_raw))
-                # Groq key 1
-                hasil.append(test_satu_api("groq-llama-3.3", lambda: panggil_groq_raw("llama-3.3-70b-versatile", GROQ_KEYS[0])))
-                hasil.append(test_satu_api("groq-llama-3.1", lambda: panggil_groq_raw("llama-3.1-8b-instant", GROQ_KEYS[0])))
-                hasil.append(test_satu_api("gemini-2.0", lambda: panggil_gemini_raw("gemini-2.0-flash", GEMINI_KEYS[0])))
-                hasil.append(test_satu_api("gemini-1.5", lambda: panggil_gemini_raw("gemini-1.5-flash", GEMINI_KEYS[0])))
-                # Susun yang hidup dulu, yang laju dulu
-                hidup = [h for h in hasil if h["ok"]]
-                mati = [h for h in hasil if not h["ok"]]
-                hidup_sorted = sorted(hidup, key=lambda x: x["ms"])
-                st.session_state.api_hasil = hasil
-                st.session_state.api_urutan = [h["nama"] for h in hidup_sorted] + [h["nama"] for h in mati]
-            for h in hasil:
+        st.write("🧪 **AUTO TEST API - AI Dah Test Sendiri**")
+        if len(st.session_state.api_hasil) > 0:
+            for h in st.session_state.api_hasil:
                 if h["ok"]:
-                    st.success(f"✅ {h['nama']} HIDUP - {h['ms']}ms - Balas: {h['reply']}")
+                    st.write(f"✅ {h['nama']} HIDUP - {h['ms']}ms")
                 else:
-                    st.error(f"❌ {h['nama']} MATI - {h['err']}")
-            if hidup_sorted:
-                st.success(f"🏆 Paling laju: {hidup_sorted[0]['nama']} - {hidup_sorted[0]['ms']}ms. Hayden akan pakai ni dulu.")
-            else:
-                st.error("Semua API mati! Check key kat atas main.py tu, mesti ada yang tulis ISI_... lagi.")
-            st.rerun()
-
-        st.write("💬 **GROUP CHAT - Semua User**")
+                    st.write(f"❌ {h['nama']} MATI - {h['err'][:60]}")
+            hidup = [h for h in st.session_state.api_hasil if h["ok"]]
+            if hidup:
+                st.write(f"🏆 Hayden pakai dulu: {sorted(hidup, key=lambda x: x['ms'])[0]['nama']}")
+        # GROUP CHAT - HANYA DALAM IF ADMIN NI JE, USER BIASA TAK NAMPAK
+        st.write("💬 **GROUP CHAT - Semua User - ADMIN JE NAMPAK**")
         group = load_group()
         if len(group) == 0: st.write("Belum ada orang borak lagi.")
         else:
@@ -348,9 +364,9 @@ with st.sidebar:
 st.title(f"Hayden - {st.session_state.mode.upper()}")
 st.write(f"Hai {user['nama']}, aku Hayden.")
 st.write(f"🎭 Mood Hayden: {st.session_state.mood} (Auto - ikut apa kau cakap)")
-if len(st.session_state.api_hasil) > 0:
+if is_owner and len(st.session_state.api_hasil) > 0:
     hidup_count = sum(1 for h in st.session_state.api_hasil if h["ok"])
-    st.write(f"📡 API Hidup: {hidup_count} / {len(st.session_state.api_hasil)} - Hayden pakai yang paling laju dulu")
+    st.write(f"📡 Auto Test: {hidup_count} / {len(st.session_state.api_hasil)} API hidup - Hayden pakai yang paling laju")
 
 if st.session_state.current is not None:
     chat = st.session_state.chats[st.session_state.current]
@@ -389,12 +405,14 @@ if prompt:
         msgs_api = [{"role": "system", "content": f"Kau Hayden AI. Mood kau sekarang: {st.session_state.mood}. {mood_text} Cakap Bahasa Melayu santai macam kawan."}]
         for m in chat["messages"]:
             msgs_api.append({"role": "assistant" if m["role"] in ["assistant","ai"] else "user", "content": m["text"]})
-        # Pakai API terbaik yang dah test - paling laju dulu, kalau fail try next
         reply, guna_api = chat_dengan_api_terbaik(msgs_api, f"[{st.session_state.mood}] {prompt}", q, st.session_state.mode)
         if not reply:
-            reply = "Alamak semua API down. Kau tekan TEST SEMUA API kat Sidebar Admin, tengok mana yang ❌, ganti key yang tu je."
-        else:
-            q["groq_used"] += 1
-            q["gemini_used"] += 1
-        chat["messages"].append({"role": "assistant", "text": reply + f"\n\n_(via {guna_api})_", "mode_saat_jawab": st.session_state.mode})
+            # Kalau semua fail, AI auto test balik sekali
+            hasil, urutan = test_api_senyap()
+            st.session_state.api_hasil = hasil
+            st.session_state.api_urutan = urutan
+            reply, guna_api = chat_dengan_api_terbaik(msgs_api, f"[{st.session_state.mood}] {prompt}", q, st.session_state.mode)
+        if not reply:
+            reply = "Alamak semua API down. Check key kat atas main.py."
+        chat["messages"].append({"role": "assistant", "text": reply, "mode_saat_jawab": st.session_state.mode})
     st.rerun()
