@@ -1,428 +1,338 @@
-import streamlit as st
-import json, os, time, re, random, string, urllib.request, difflib
+# ================= HAYDEN AI - main.py =================
+# Copy semua ni, paste ganti main.py kau yang lama
+# Run: python main.py
+# Buka: http://localhost:5000
+
+from flask import Flask, request, jsonify, render_template_string
+import requests, json, os, random, string
 from datetime import datetime, timedelta
-st.set_page_config(page_title="Hayden AI")
-FAIL_KOD = "kod.json"
-FAIL_OTAK = "belajar.json"
-FAIL_CHAT_GROUP = "chat.json"
-FAIL_TOPIK_GROUP = "topik_group.json"
-FAIL_RECENTS = "recents.json"
-try:
-    from extra_streamlit_components import CookieManager
-    cookie_mgr = CookieManager()
-    ADA_COOKIE = True
-except:
-    ADA_COOKIE = False
-    cookie_mgr = None
-ADMIN_KOD = "170511"
-ADMIN_NAMA = ["adam", "acap"]
-def load_otak():
-    if not os.path.exists(FAIL_OTAK): return []
+
+app = Flask(__name__)
+
+# ============ 1. SETTING API KAU - ISI KAT SINI ============
+KEYS = {
+    "cloudflare_account_id": "ISI_ACCOUNT_ID",
+    "cloudflare_token": "ISI_TOKEN_CLOUDFLARE",
+    "groq_keys": ["GROQ_KEY_1", "GROQ_KEY_2"],  # 2 akaun lain-lain
+    "gemini_keys": ["GEMINI_KEY_1", "GEMINI_KEY_2"]  # 2 akaun lain-lain
+}
+OWNER_ID = ""  # Nanti isi ID kau, lepas run dia akan print kat terminal
+# ===========================================================
+
+DB_FILE = "hayden_db.json"
+
+# ============ 2. HARGA - CONFIRM KAU PUNYA ============
+HARGA = {
+    "BIASA-7":   {"label": "BIASA Seminggu",  "price": 2,  "days": 7,  "plan": "biasa"},
+    "BIASA-14":  {"label": "BIASA 2 Minggu",  "price": 4,  "days": 14, "plan": "biasa"},
+    "BIASA-21":  {"label": "BIASA 3 Minggu",  "price": 5,  "days": 21, "plan": "biasa"},
+    "BIASA-30":  {"label": "BIASA Sebulan",   "price": 8,  "days": 30, "plan": "biasa"},
+    "PREMIUM-7": {"label": "PREMIUM Seminggu", "price": 5,  "days": 7,  "plan": "premium"},
+    "PREMIUM-14":{"label": "PREMIUM 2 Minggu", "price": 7,  "days": 14, "plan": "premium"},
+    "PREMIUM-21":{"label": "PREMIUM 3 Minggu", "price": 9,  "days": 21, "plan": "premium"},
+    "PREMIUM-30":{"label": "PREMIUM Sebulan",  "price": 12, "days": 30, "plan": "premium"},
+}
+
+# KOD PEMBAYARAN - Kau buat, bagi kat orang lepas dia bayar
+# Kod sekali guna je, lepas guna terus hangus
+KOD_MAP = {
+    "HAYDEN-B7-TEST1": "BIASA-7",
+    "HAYDEN-B14-TEST1": "BIASA-14",
+    "HAYDEN-B21-TEST1": "BIASA-21",
+    "HAYDEN-B30-TEST1": "BIASA-30",
+    "HAYDEN-P7-TEST1": "PREMIUM-7",
+    "HAYDEN-P14-TEST1": "PREMIUM-14",
+    "HAYDEN-P21-TEST1": "PREMIUM-21",
+    "HAYDEN-P30-TEST1": "PREMIUM-30",
+}
+
+# ============ 3. KUOTA - PREMIUM 10000, BIASA 2200 ============
+LIMIT_FREE = 50          # Free - 50 sehari
+LIMIT_BIASA_BAYAR = 100  # Biasa bayar - 100 sehari
+LIMIT_PREMIUM_TOTAL = 10000
+LIMIT_BIASA_TOTAL = 2200 # Groq 2000 + Gemini 200
+
+def load_db():
+    if not os.path.exists(DB_FILE):
+        return {"users": {}, "chats": {}, "quota": {}, "kod_used": []}
+    with open(DB_FILE, "r") as f:
+        return json.load(f)
+
+def save_db(db):
+    with open(DB_FILE, "w") as f:
+        json.dump(db, f, indent=2)
+
+def today_str():
+    return datetime.now().strftime("%Y-%m-%d")
+
+def get_quota(db):
+    t = today_str()
+    if db["quota"].get("date") != t:
+        db["quota"] = {"date": t, "premium_used": 0, "biasa_used": 0, "groq_used": 0, "gemini_used": 0}
+        save_db(db)
+    return db["quota"]
+
+def check_expired(user):
+    # Kalau pakej dah habis tarikh, auto tendang ke FREE
+    if user.get("expiry") and user.get("plan") != "free":
+        if datetime.now() > datetime.fromisoformat(user["expiry"]):
+            user["plan"] = "free"
+            user["pakej"] = "FREE"
+            user["expiry"] = None
+            user["premium"] = False
+            return True
+    return False
+
+def get_user_limit(user):
+    if user.get("plan") == "biasa":
+        return LIMIT_BIASA_BAYAR
+    if user.get("plan") == "premium":
+        return 999999  # Premium unlimited
+    return LIMIT_FREE
+
+# ============ 4. PANGGIL AI IKUT MODE ============
+def call_ai(messages, mode, db, quota):
     try:
-        with open(FAIL_OTAK, "r", encoding="utf-8") as f:
-            d = json.load(f)
-            return d if isinstance(d, list) else []
-    except: return []
-def save_otak(d):
-    with open(FAIL_OTAK, "w", encoding="utf-8") as f:
-        json.dump(d, f, ensure_ascii=False, indent=2)
-def bersih_teks(t):
-    t = t.lower().strip()
-    t = re.sub(r'[^a-z0-9\s]', '', t)
-    return re.sub(r'\s+', ' ', t)
-def cari_dalam_otak(q):
-    otak = load_otak()
-    if not otak: return None
-    qb = bersih_teks(q)
-    senarai = [bersih_teks(x.get("soalan","")) for x in otak]
-    padan = difflib.get_close_matches(qb, senarai, n=1, cutoff=0.70)
-    if not padan: return None
-    for x in otak:
-        if bersih_teks(x.get("soalan","")) == padan[0]:
-            return x.get("jawapan","")
-    return None
-def simpan_ke_otak(q, j):
-    if len(q.strip()) < 5 or len(j.strip()) < 10: return
-    if "pening" in j.lower() and len(j) < 50: return
-    otak = load_otak()
-    for x in otak:
-        if bersih_teks(x.get("soalan","")) == bersih_teks(q):
-            if len(j) > len(x.get("jawapan","")):
-                x["jawapan"] = j
-                save_otak(otak)
-            return
-    otak.append({"soalan": q, "jawapan": j, "masa": time.time()})
-    if len(otak) > 5000: otak = otak[-5000:]
-    save_otak(otak)
-def hayden_self_heal():
-    for fail, deflt in [(FAIL_OTAK, []), (FAIL_KOD, {}), (FAIL_CHAT_GROUP, []), (FAIL_RECENTS, {})]:
-        if not os.path.exists(fail):
-            with open(fail, "w", encoding="utf-8") as f: json.dump(deflt, f)
+        if mode == "premium":
+            # CLOUDFLARE - 10000
+            url = f"https://api.cloudflare.com/client/v4/accounts/{KEYS['cloudflare_account_id']}/ai/run/@cf/meta/llama-3.1-8b-instruct"
+            r = requests.post(url, headers={"Authorization": f"Bearer {KEYS['cloudflare_token']}", "Content-Type": "application/json"},
+                              json={"messages": [{"role": "assistant" if m["role"]=="ai" else m["role"], "content": m["text"]} for m in messages]}, timeout=30)
+            j = r.json()
+            return j.get("result", {}).get("response", "Cloudflare error, cuba lagi.")
         else:
-            try:
-                with open(fail, "r", encoding="utf-8") as f:
-                    d = json.load(f)
-                    if type(d) != type(deflt): raise ValueError("rosak")
-            except:
-                try: os.rename(fail, f"{fail}.rosak-{int(time.time())}")
-                except: pass
-                with open(fail, "w", encoding="utf-8") as f: json.dump(deflt, f)
-    try:
-        otak = load_otak()
-        bersih = [x for x in otak if isinstance(x, dict) and len(x.get("soalan","")) >= 5 and len(x.get("jawapan","")) >= 10]
-        if len(bersih) != len(otak): save_otak(bersih)
-    except: pass
-try: hayden_self_heal()
-except: pass
-def load_kod():
-    if not os.path.exists(FAIL_KOD): return {}
-    try:
-        with open(FAIL_KOD, "r") as f: return json.load(f)
-    except: return {}
-def save_kod(d):
-    with open(FAIL_KOD, "w") as f: json.dump(d, f)
-def buat_kod_baru(hari=14, jenis="BIASA"):
-    prefix = "PREMIUM-" if jenis=="PREMIUM" else "HAYDEN-"
-    kod = prefix + "".join(random.choice(string.ascii_uppercase+string.digits) for _ in range(4))
-    semua = load_kod()
-    semua[kod] = {"status":"BELUM GUNA","used_by":"","created":time.time(),"expiry":0,"hari":hari,"jenis":jenis}
-    save_kod(semua)
-    return kod
-def check_user_aktif(nama):
-    if nama.lower().strip() in ADMIN_NAMA: return True, 999
-    semua = load_kod()
-    for kod, info in semua.items():
-        if info.get("used_by","").lower()==nama.lower().strip() and info.get("status")=="DAH GUNA":
-            baki = (info.get("expiry",0)-time.time())/86400
-            if baki > 0: return True, int(baki)+1
-            else: info["status"]="DAH EXPIRED"; save_kod(semua)
-    return False, 0
-def get_jenis_user(nama):
-    if nama.lower().strip() in ADMIN_NAMA: return "ADMIN"
-    semua = load_kod()
-    for kod, info in semua.items():
-        if info.get("used_by","").lower()==nama.lower().strip() and info.get("status")=="DAH GUNA":
-            return info.get("jenis","BIASA")
-    return "BIASA"
-def guna_kod(kod_input, nama):
-    kod_input = kod_input.strip().upper()
-    semua = load_kod()
-    if kod_input not in semua: return False, "Kod tak wujud.", "BIASA"
-    info = semua[kod_input]
-    if info.get("status")=="DAH GUNA": return False, f"Kod ni DAH TERBAKAR! Dah guna oleh {info.get('used_by','')}. Beli kod baru.", "BIASA"
-    if info.get("status")=="DAH EXPIRED": return False, "Kod dah expired.", "BIASA"
-    hari = info.get("hari",14); jenis = info.get("jenis","BIASA")
-    info["status"]="DAH GUNA"; info["used_by"]=nama.strip(); info["expiry"]=time.time()+(hari*86400)
-    semua[kod_input]=info; save_kod(semua)
-    return True, f"Ngam! Kod {jenis} aktif {hari} hari.", jenis
-def load_chat_group():
-    if not os.path.exists(FAIL_CHAT_GROUP): return []
-    try:
-        with open(FAIL_CHAT_GROUP, "r", encoding="utf-8") as f:
-            d = json.load(f)
-            return d if isinstance(d, list) else []
-    except: return []
-def save_chat_group(c):
-    with open(FAIL_CHAT_GROUP, "w", encoding="utf-8") as f: json.dump(c[-100:], f, ensure_ascii=False)
-def load_topik_group():
-    if not os.path.exists(FAIL_TOPIK_GROUP): return {"topik":""}
-    try:
-        with open(FAIL_TOPIK_GROUP, "r") as f: return json.load(f)
-    except: return {"topik":""}
-def save_topik_group(topik):
-    with open(FAIL_TOPIK_GROUP, "w") as f: json.dump({"topik":topik}, f)
-def load_recents(nama):
-    if not os.path.exists(FAIL_RECENTS): return []
-    try:
-        with open(FAIL_RECENTS, "r", encoding="utf-8") as f:
-            d = json.load(f)
-            if isinstance(d, dict): return d.get(nama.lower(), [])
-            return []
-    except: return []
-def save_recents(nama, senarai):
-    try:
-        with open(FAIL_RECENTS, "r", encoding="utf-8") as f: d = json.load(f)
-        if not isinstance(d, dict): d = {}
-    except: d = {}
-    d[nama.lower()] = senarai[-20:]
-    with open(FAIL_RECENTS, "w", encoding="utf-8") as f: json.dump(d, f, ensure_ascii=False)
-def tambah_recent(nama, tajuk, chat_list):
-    if not chat_list: return
-    senarai = load_recents(nama)
-    for s in senarai:
-        if s.get("id") == st.session_state.chat_id:
-            s["tajuk"] = tajuk; s["chat"] = chat_list; s["masa"] = time.time()
-            save_recents(nama, senarai); return
-    senarai.insert(0, {"id": st.session_state.chat_id, "tajuk": tajuk, "chat": chat_list, "masa": time.time()})
-    save_recents(nama, senarai[:20])
-def buat_tajuk_auto(msg_pertama):
-    t = msg_pertama.strip()
-    tajuk = " ".join(t.split()[:5])
-    if len(tajuk) > 35: tajuk = tajuk[:35]
-    return tajuk[0].upper() + tajuk[1:] if tajuk else "Chat Baru"
-def simpan_cookie(nama, umur, hari=365, jenis="BIASA"):
-    if not ADA_COOKIE: return
-    try:
-        exp = datetime.now()+timedelta(days=hari)
-        cookie_mgr.set("hayden_nama", nama, expires_at=exp, key="set_nama")
-        cookie_mgr.set("hayden_umur", str(int(umur)), expires_at=exp, key="set_umur")
-        cookie_mgr.set("hayden_jenis", jenis, expires_at=exp, key="set_jenis")
-    except: pass
-def padam_cookie():
-    if not ADA_COOKIE: return
-    try:
-        cookie_mgr.delete("hayden_nama"); cookie_mgr.delete("hayden_umur"); cookie_mgr.delete("hayden_jenis")
-    except: pass
-for k,v in [("profile_done",False),("nama_pengguna",""),("umur_pengguna",0),("is_premium",False),("is_admin",False),("chat_biasa",[]),("login_nama",""),("login_umur",0),("cookie_dibaca",False),("admin_mode","PREMIUM"),("mode_chat","biasa"),("chat_id",str(int(time.time()))),("tajuk_chat","Chat Baru")]:
-    if k not in st.session_state: st.session_state[k]=v
-if st.session_state.is_premium:
-    st.markdown("""<style>[data-testid="stAppViewContainer"]{background: linear-gradient(135deg,#0000CC 0%, #3B00FF 40%, #7B00FF 75%, #B800FF 100%) !important;}[data-testid="stSidebar"]{background:#1400A0 !important;}[data-testid="stSidebar"] *{color:#FFD700 !important;} [data-testid="stChatMessage"]{background:rgba(0,0,0,0.35) !important; border-radius:15px !important; border:1px solid #FFD700 !important;} h1,h2,h3,p,span,div{color:#FFD700 !important;} [data-testid="stChatMessage"] p{color:#FFD700 !important;} div[data-testid="stButton"] > button, div[data-testid="stButton"] button, .stButton > button{ background-color:white !important; color:black !important; border:1px solid black !important; border-radius:10px !important; } div[data-testid="stButton"] > button p, div[data-testid="stButton"] > button span, .stButton > button p{ color:black !important; } [data-testid="stTextInput"] input, [data-testid="stSelectbox"] div, [data-testid="stNumberInput"] input{ background-color:white !important; color:black !important; }</style>""", unsafe_allow_html=True)
-    st.title("Hayden AI - PREMIUM 👑" if st.session_state.mode_chat=="biasa" else "Hayden AI - GROUP CHAT 💬")
-else:
-    st.markdown("""<style>[data-testid="stAppViewContainer"]{background: linear-gradient(135deg,#001AFF,#005CFF,#00C6FF) !important;}[data-testid="stSidebar"]{background:#00C6FF !important;}[data-testid="stSidebar"] *{color:black !important;} [data-testid="stChatMessage"]{background:rgba(255,255,255,0.95) !important; border-radius:15px !important;} h1,h2,h3,p,span,div{color:black !important;} [data-testid="stChatMessage"] p{color:black !important;} div[data-testid="stButton"] > button, div[data-testid="stButton"] button, .stButton > button{ background-color:white !important; color:black !important; border:1px solid black !important; border-radius:10px !important; } div[data-testid="stButton"] > button p, div[data-testid="stButton"] > button span, .stButton > button p{ color:black !important; } [data-testid="stTextInput"] input, [data-testid="stSelectbox"] div, [data-testid="stNumberInput"] input{ background-color:white !important; color:black !important; }</style>""", unsafe_allow_html=True)
-    st.title("Hayden AI - BIASA" if st.session_state.mode_chat=="biasa" else "Hayden AI - GROUP CHAT 💬")
-if ADA_COOKIE and not st.session_state.profile_done and not st.session_state.cookie_dibaca:
-    try:
-        time.sleep(0.5)
-        c_nama = cookie_mgr.get("hayden_nama"); c_umur = cookie_mgr.get("hayden_umur"); c_jenis = cookie_mgr.get("hayden_jenis")
-        if c_nama and c_umur:
-            aktif,baki = check_user_aktif(str(c_nama))
-            if aktif:
-                st.session_state.nama_pengguna=str(c_nama); st.session_state.umur_pengguna=int(float(str(c_umur)))
-                st.session_state.is_admin = str(c_nama).lower() in ADMIN_NAMA
-                st.session_state.is_premium = (str(c_jenis)=="PREMIUM") if st.session_state.is_admin else (str(c_jenis)=="PREMIUM" or get_jenis_user(str(c_nama))=="PREMIUM")
-                st.session_state.profile_done=True; st.session_state.cookie_dibaca=True; st.rerun()
-            else:
-                padam_cookie(); st.session_state.cookie_dibaca=True; st.session_state.login_nama=str(c_nama); st.session_state.login_umur=int(float(str(c_umur)))
-        else: st.session_state.cookie_dibaca=True
-    except: st.session_state.cookie_dibaca=True
-if not st.session_state.profile_done:
-    st.subheader("Hai, aku Hayden AI 👋")
-    st.write("**BIASA:** RM1 Seminggu | **PREMIUM 👑:** RM5 Seminggu")
-    st.write("### 1️⃣ Nama Kau")
-    nama_in = st.text_input("Nama:", value=st.session_state.login_nama, placeholder="Contoh: Ali")
-    st.write("### 2️⃣ Umur Kau")
-    umur_in = st.number_input("Umur:", min_value=0, max_value=100, step=1, value=int(st.session_state.login_umur) if st.session_state.login_umur else 0)
-    st.write("### 3️⃣ Kod Pembayaran")
-    is_admin_nama = nama_in.strip().lower() in ADMIN_NAMA
-    if is_admin_nama:
-        st.success("✅ Selamat datang bos!")
-        st.session_state.admin_mode = "PREMIUM"
+            # BIASA - Groq dulu, habis baru Gemini
+            if quota["groq_used"] < 2000:
+                quota["groq_used"] += 1
+                key = KEYS["groq_keys"][quota["groq_used"] % 2]
+                r = requests.post("https://api.groq.com/openai/v1/chat/completions",
+                                  headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+                                  json={"model": "openai/gpt-oss-120b", "messages": [{"role": "assistant" if m["role"]=="ai" else m["role"], "content": m["text"]} for m in messages]}, timeout=30)
+                j = r.json()
+                if "choices" in j:
+                    return j["choices"][0]["message"]["content"]
+            if quota["gemini_used"] < 200:
+                quota["gemini_used"] += 1
+                key = KEYS["gemini_keys"][quota["gemini_used"] % 2]
+                last = messages[-1]["text"]
+                r = requests.post(f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={key}",
+                                  json={"contents": [{"parts": [{"text": last}]}]}, timeout=30)
+                j = r.json()
+                return j["candidates"][0]["content"]["parts"][0]["text"]
+            return "Kuota Biasa habis."
+    except Exception as e:
+        return f"Error: {e}"
+
+# ============ 5. ROUTES - OPENING, CHAT, RECENTS, TUKAR MODE ============
+
+@app.route("/")
+def home():
+    # Frontend ringkas, semua logic kat backend main.py ni
+    return render_template_string(HTML)
+
+@app.route("/api/register", methods=["POST"])
+def register():
+    db = load_db()
+    data = request.json
+    nama = data.get("nama", "").strip()
+    umur = data.get("umur", "").strip()
+    pakej = data.get("pakej", "FREE")
+    kod = data.get("kod", "").strip().upper()
+
+    if not nama or not umur:
+        return jsonify({"ok": False, "msg": "Isi Nama & Umur dulu."})
+
+    # Buat ID auto - sistem yang bagi, xyah suruh login
+    user_id = "user_" + "".join(random.choices(string.ascii_lowercase + string.digits, k=8))
+    user = {"nama": nama, "umur": umur, "plan": "free", "pakej": "FREE", "expiry": None, "premium": False, "biasa_used": 0, "date": today_str()}
+
+    if pakej != "FREE":
+        if not kod:
+            return jsonify({"ok": False, "msg": "Kau pilih pakej berbayar tapi Kod kosong. Bayar dulu atau pilih FREE."})
+        if kod in db["kod_used"]:
+            return jsonify({"ok": False, "msg": "Kod ni dah guna."})
+        if kod not in KOD_MAP:
+            return jsonify({"ok": False, "msg": "Kod salah."})
+        if KOD_MAP[kod] != pakej:
+            return jsonify({"ok": False, "msg": f"Kod ni untuk {HARGA[KOD_MAP[kod]]['label']}, bukan {HARGA[pakej]['label']}."})
+        info = HARGA[pakej]
+        expiry = datetime.now() + timedelta(days=info["days"])
+        user["plan"] = info["plan"]
+        user["pakej"] = info["label"]
+        user["expiry"] = expiry.isoformat()
+        user["premium"] = (info["plan"] == "premium")
+        db["kod_used"].append(kod)
+        db["users"][user_id] = user
+        save_db(db)
+        return jsonify({"ok": True, "user_id": user_id, "user": user, "msg": f"Ngam {nama}! {info['label']} ON sampai {expiry.strftime('%d/%m/%Y')}"})
+
+    db["users"][user_id] = user
+    save_db(db)
+    return jsonify({"ok": True, "user_id": user_id, "user": user})
+
+@app.route("/api/tukar_mode", methods=["POST"])
+def tukar_mode():
+    db = load_db()
+    data = request.json
+    user_id = data.get("user_id")
+    mode_baru = data.get("mode")  # biasa / premium
+    kod = data.get("kod", "").strip().upper()
+    user = db["users"].get(user_id)
+    if not user:
+        return jsonify({"ok": False, "msg": "User tak jumpa. Register dulu."})
+
+    check_expired(user)
+    is_owner = (user_id == OWNER_ID)
+
+    # ADMIN - FREE DUA-DUA ARAH
+    if is_owner:
+        return jsonify({"ok": True, "mode": mode_baru, "msg": "Owner tukar free."})
+
+    # USER: Premium -> Biasa = FREE
+    if mode_baru == "biasa":
+        return jsonify({"ok": True, "mode": "biasa", "msg": "Turun ke Biasa FREE."})
+
+    # USER: Biasa -> Premium
+    if mode_baru == "premium":
+        # Kalau dah beli Premium dan belum expired, FREE je
+        if user.get("plan") == "premium" and user.get("expiry") and datetime.now() < datetime.fromisoformat(user["expiry"]):
+            return jsonify({"ok": True, "mode": "premium", "msg": "Premium kau masih aktif."})
+        # Kalau tak, kena beli - kena bagi kod ikut pakej
+        pakej = data.get("pakej")  # PREMIUM-7 / 14 / 21 / 30
+        if not pakej or pakej not in HARGA or HARGA[pakej]["plan"] != "premium":
+            return jsonify({"ok": False, "msg": "Pilih pakej Premium dulu: P7 RM5, P14 RM7, P21 RM9, P30 RM12"})
+        if not kod:
+            return jsonify({"ok": False, "msg": f"Kau pilih {HARGA[pakej]['label']} RM{HARGA[pakej]['price']}. Bayar dulu, masukkan Kod."})
+        if kod in db["kod_used"]:
+            return jsonify({"ok": False, "msg": "Kod dah guna."})
+        if kod not in KOD_MAP or KOD_MAP[kod] != pakej:
+            return jsonify({"ok": False, "msg": "Kod salah untuk pakej ni."})
+        info = HARGA[pakej]
+        expiry = datetime.now() + timedelta(days=info["days"])
+        user["plan"] = "premium"
+        user["pakej"] = info["label"]
+        user["expiry"] = expiry.isoformat()
+        user["premium"] = True
+        db["kod_used"].append(kod)
+        save_db(db)
+        return jsonify({"ok": True, "mode": "premium", "user": user, "msg": f"Premium ON sampai {expiry.strftime('%d/%m/%Y')}"})
+
+@app.route("/api/chat", methods=["POST"])
+def chat():
+    db = load_db()
+    data = request.json
+    user_id = data.get("user_id")
+    text = data.get("text", "").strip()
+    chat_id = data.get("chat_id")
+    mode = data.get("mode", "biasa")
+    user = db["users"].get(user_id)
+    if not user:
+        return jsonify({"ok": False, "msg": "Register dulu."})
+    if not text:
+        return jsonify({"ok": False, "msg": "Taip apa-apa dulu."})
+
+    check_expired(user)
+    is_owner = (user_id == OWNER_ID)
+    quota = get_quota(db)
+
+    # Reset kuota harian user
+    if user.get("date") != today_str():
+        user["biasa_used"] = 0
+        user["date"] = today_str()
+
+    # LIMIT SORANG - SISTEM YANG BAGI
+    if not is_owner:
+        if mode == "biasa":
+            limit = get_user_limit(user) if user.get("plan") == "biasa" else LIMIT_FREE
+            # Kalau user plan premium tapi dia tengah pakai mode biasa, still kira biasa
+            if user.get("plan") == "premium":
+                limit = LIMIT_BIASA_BAYAR
+            if user.get("biasa_used", 0) >= limit:
+                save_db(db)
+                return jsonify({"ok": False, "msg": f"Kuota Biasa kau {limit} dah habis hari ni. Esok dapat baru, atau beli pakej."})
+            if quota["biasa_used"] >= LIMIT_BIASA_TOTAL:
+                return jsonify({"ok": False, "msg": "Kuota Biasa total dah habis."})
+        if mode == "premium" and user.get("plan") != "premium":
+            return jsonify({"ok": False, "msg": "Kau belum beli Premium."})
+        if mode == "premium" and quota["premium_used"] >= LIMIT_PREMIUM_TOTAL:
+            return jsonify({"ok": False, "msg": "Kuota Premium habis."})
+
+    # RECENTS - Topik baru baru buat, topik sama sambung je, tajuk je
+    if not chat_id:
+        chat_id = f"c{int(datetime.now().timestamp()*1000)}"
+        db["chats"][chat_id] = {"id": chat_id, "user_id": user_id, "title": text[:35], "messages": []}
+    chat_obj = db["chats"].get(chat_id)
+    if not chat_obj:
+        return jsonify({"ok": False, "msg": "Chat tak jumpa."})
+    chat_obj["messages"].append({"role": "user", "text": text})
+
+    # Tolak kuota
+    if mode == "premium":
+        quota["premium_used"] += 1
     else:
-        if nama_in.strip():
-            aktif_c,baki_c = check_user_aktif(nama_in.strip())
-            if aktif_c: st.success(f"✅ {nama_in.strip()} dah aktif lagi {baki_c} hari. Tak payah isi kod.")
-            else: st.info("Isi kod baru kat bawah.")
-    kod_in = st.text_input("Kod Pembayaran (kalau ada):", placeholder="Masukkan Kod...", type="password")
-    if st.button("Mula Borak 🚀", use_container_width=True):
-        nama_b = nama_in.strip(); kod_b = kod_in.strip()
-        if len(nama_b)<2: st.error("Nama kena 2 huruf ke atas")
-        elif umur_in<=0: st.error("Isi umur betul")
-        elif umur_in<13: st.error("Kena 13 ke atas")
-        elif nama_b.lower() in ADMIN_NAMA:
-            if kod_b != ADMIN_KOD: st.error("Kod salah!")
-            else:
-                nak_premium = (st.session_state.admin_mode == "PREMIUM")
-                st.session_state.nama_pengguna=nama_b; st.session_state.umur_pengguna=int(umur_in)
-                st.session_state.is_admin=True; st.session_state.is_premium=nak_premium
-                st.session_state.profile_done=True; st.session_state.cookie_dibaca=True
-                simpan_cookie(nama_b,int(umur_in),365,"PREMIUM" if nak_premium else "BIASA")
-                st.success(f"Selamat datang bos!"); time.sleep(0.5); st.rerun()
-        else:
-            aktif,baki_h = check_user_aktif(nama_b)
-            if aktif:
-                jenis_l = get_jenis_user(nama_b)
-                st.session_state.nama_pengguna=nama_b; st.session_state.umur_pengguna=int(umur_in); st.session_state.is_admin=False; st.session_state.is_premium=(jenis_l=="PREMIUM"); st.session_state.profile_done=True; st.session_state.cookie_dibaca=True; simpan_cookie(nama_b,int(umur_in),baki_h,jenis_l); st.success(f"Selamat datang balik {nama_b}! Aktif lagi {baki_h} hari."); time.sleep(0.5); st.rerun()
-            else:
-                if not kod_b: st.error("Kod kau dah habis / belum aktif. Isi Kod Pembayaran baru.")
-                else:
-                    ok,msg,jenis_b = guna_kod(kod_b, nama_b)
-                    if ok:
-                        st.session_state.nama_pengguna=nama_b; st.session_state.umur_pengguna=int(umur_in); st.session_state.is_admin=False; st.session_state.is_premium=(jenis_b=="PREMIUM"); st.session_state.profile_done=True; st.session_state.cookie_dibaca=True; simpan_cookie(nama_b,int(umur_in),14,jenis_b); st.success(msg); time.sleep(0.5); st.rerun()
-                    else: st.error(msg)
-    st.write("Tak ada kod? Chat Adam / Acap.")
-    st.stop()
-if st.session_state.nama_pengguna.lower() not in ADMIN_NAMA:
-    aktif2,_ = check_user_aktif(st.session_state.nama_pengguna)
-    if not aktif2:
-        st.error("Tempoh kau dah habis! Isi Kod Baru kat bawah.")
-        kod_baru = st.text_input("Kod Baru:", placeholder="Masukkan Kod...", type="password")
-        if st.button("Aktifkan Kod Baru"):
-            ok,msg,jenis_b = guna_kod(kod_baru, st.session_state.nama_pengguna)
-            if ok:
-                st.session_state.is_premium=(jenis_b=="PREMIUM"); simpan_cookie(st.session_state.nama_pengguna, st.session_state.umur_pengguna,14,jenis_b); st.success(msg); st.rerun()
-            else: st.error(msg)
-        st.stop()
-IS_ADMIN = st.session_state.get("is_admin", False) or st.session_state.nama_pengguna.lower().strip() in ADMIN_NAMA
-if st.session_state.mode_chat=="group":
-    st.caption(f"💬 GROUP CHAT | Adam + Acap + Hayden | Otak: {len(load_otak())} soalan")
-elif IS_ADMIN:
-    st.caption(f"🔒 ADMIN {st.session_state.nama_pengguna} | Mode: {'PREMIUM 👑' if st.session_state.is_premium else 'BIASA'} | Otak: {len(load_otak())} soalan")
-else:
-    st.caption(f"👑 PREMIUM | Kau: {st.session_state.nama_pengguna} | Otak: {len(load_otak())} soalan" if st.session_state.is_premium else f"BIASA | Kau: {st.session_state.nama_pengguna} | Otak: {len(load_otak())} soalan")
-try:
-    GEMINI_BIASA = str(st.secrets.get("GEMINI_API_KEY","")).strip()
-    GEMINI_PREMIUM = str(st.secrets.get("GEMINI_API_KEY2","")).strip()
-    GROQ_KEYS = [str(st.secrets.get(k,"")).strip() for k in ["GROQ_API_KEY","GROQ_API_KEY2"] if len(str(st.secrets.get(k,"")).strip())>10]
-    CF_ACCOUNT = str(st.secrets.get("CLOUDFLARE_ACCOUNT_ID","")).strip()
-    CF_TOKEN = str(st.secrets.get("CLOUDFLARE_API_TOKEN","")).strip()
-except:
-    GEMINI_BIASA=""; GEMINI_PREMIUM=""; GROQ_KEYS=[]; CF_ACCOUNT=""; CF_TOKEN=""
-def buat_prompt(q, mode="biasa"):
-    base = f"Kau Hayden AI, AI Malaysia. Pengguna {st.session_state.nama_pengguna} umur {st.session_state.umur_pengguna}. "
-    if mode=="group":
-        tg = load_topik_group()
-        base += f"Ini GROUP CHAT Adam + Acap + Hayden. Topik group: {tg.get('topik','')}. Jawab macam dalam group, mesra, panggil Adam bos, Acap assistant. "
-    else:
-        base += "Jawab Melayu rojak mesra, pendek. "
-    base += "Jangan bagi API key / secrets. Kalau tanya siapa cipta kau, jawab: Aku dicipta oleh bos aku, Adam. Assistant dia Acap. Soalan: " + q
-    return base
-def tanya_gemini(q, key, mode="biasa"):
-    try:
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={key}"
-        body = {"contents":[{"parts":[{"text": buat_prompt(q, mode)}]}]}
-        req = urllib.request.Request(url, data=json.dumps(body).encode(), headers={"Content-Type":"application/json"}, method="POST")
-        with urllib.request.urlopen(req, timeout=25) as res:
-            d = json.loads(res.read().decode())
-            return d["candidates"][0]["content"]["parts"][0]["text"]
-    except: return None
-def tanya_groq(q, mode="biasa"):
-    for key in GROQ_KEYS:
-        try:
-            url="https://api.groq.com/openai/v1/chat/completions"
-            body={"model":"llama-3.3-70b-versatile","messages":[{"role":"user","content":buat_prompt(q, mode)}],"temperature":0.7}
-            req=urllib.request.Request(url, data=json.dumps(body).encode(), headers={"Content-Type":"application/json","Authorization":f"Bearer {key}"}, method="POST")
-            with urllib.request.urlopen(req, timeout=25) as res:
-                d=json.loads(res.read().decode()); return d["choices"][0]["message"]["content"]
-        except: continue
-    return None
-def tanya_cf(q, mode="biasa"):
-    if not st.session_state.is_premium or not CF_ACCOUNT or not CF_TOKEN: return None
-    try:
-        url=f"https://api.cloudflare.com/client/v4/accounts/{CF_ACCOUNT}/ai/run/@cf/meta/llama-3.3-70b-instruct-fp8-fast"
-        body={"messages":[{"role":"user","content":buat_prompt(q, mode)}]}
-        req=urllib.request.Request(url, data=json.dumps(body).encode(), headers={"Content-Type":"application/json","Authorization":f"Bearer {CF_TOKEN}"}, method="POST")
-        with urllib.request.urlopen(req, timeout=25) as res:
-            d=json.loads(res.read().decode()); return d["result"]["response"]
-    except: return None
-def tanya_hayden(q, mode="biasa"):
-    for cubaan in range(3):
-        try:
-            if mode=="biasa":
-                j = cari_dalam_otak(q)
-                if j: return j, "OTAK HAYDEN"
-            keys = []
-            if st.session_state.is_premium or mode=="group":
-                if GEMINI_PREMIUM: keys.append(GEMINI_PREMIUM)
-                if GEMINI_BIASA: keys.append(GEMINI_BIASA)
-            else:
-                if GEMINI_BIASA: keys.append(GEMINI_BIASA)
-            for k in keys:
-                j = tanya_gemini(q, k, mode)
-                if j:
-                    if mode=="biasa": simpan_ke_otak(q, j)
-                    return j, "GEMINI - Dah simpan kat otak" if mode=="biasa" else "GEMINI"
-            j = tanya_groq(q, mode)
-            if j:
-                if mode=="biasa": simpan_ke_otak(q, j)
-                return j, "GROQ"
-            j = tanya_cf(q, mode)
-            if j: return j, "CLOUDFLARE"
-            return "Semua API habis. Cuba lagi esok.", "GAGAL"
-        except Exception as e:
-            print(f"Hayden crash {cubaan+1}:", e)
-            hayden_self_heal(); time.sleep(1); continue
-    return "Hayden pening sikit, dia tengah betulkan diri dia. Cuba tanya lagi.", "SELF-HEAL"
-st.sidebar.title("Hayden AI")
-st.sidebar.write(f"Kau: {st.session_state.nama_pengguna}")
-st.sidebar.write("### Projects")
-st.sidebar.write("No projects")
-if st.sidebar.button("➕ Chat Baru", use_container_width=True):
-    st.session_state.chat_biasa = []; st.session_state.chat_id = str(int(time.time())); st.session_state.tajuk_chat = "Chat Baru"; st.session_state.mode_chat = "biasa"; st.rerun()
-st.sidebar.write("### Recents")
-recents_saya = load_recents(st.session_state.nama_pengguna)
-if not recents_saya:
-    st.sidebar.write("Belum ada chat lagi. Borak la dulu.")
-else:
-    for r in recents_saya[:10]:
-        tajuk_papar = r.get("tajuk","Chat Baru")
-        label = f"• {tajuk_papar}" if r.get("id") != st.session_state.chat_id else f"▶ {tajuk_papar}"
-        if st.sidebar.button(label, key=f"recent_{r.get('id')}"):
-            st.session_state.chat_biasa = r.get("chat", []); st.session_state.chat_id = r.get("id"); st.session_state.tajuk_chat = tajuk_papar; st.session_state.mode_chat = "biasa"; st.rerun()
-st.sidebar.write("---")
-st.sidebar.write(f"🧠 Otak: {len(load_otak())} soalan")
-st.sidebar.write("🩹 Self-Heal: ON")
-if IS_ADMIN:
-    st.sidebar.write("---")
-    st.sidebar.subheader("💬 GROUP CHAT - ADMIN JE")
-    st.sidebar.write("Adam + Acap + Hayden")
-    if st.session_state.mode_chat=="biasa":
-        if st.sidebar.button("💬 Masuk Group Chat"):
-            st.session_state.mode_chat="group"; st.rerun()
-    else:
-        if st.sidebar.button("💬 Keluar Group Chat - Balik Borak Biasa"):
-            st.session_state.mode_chat="biasa"; st.rerun()
-    st.sidebar.write(f"Kau sekarang kat: {'GROUP CHAT 💬' if st.session_state.mode_chat=='group' else 'BORAK BIASA'}")
-    st.sidebar.write("---")
-    st.sidebar.subheader("🔒 ADMIN - TUKAR MODE")
-    if st.sidebar.button("🔄 Tukar ke PREMIUM 👑" if not st.session_state.is_premium else "🔄 Tukar ke BIASA"):
-        st.session_state.is_premium = not st.session_state.is_premium
-        simpan_cookie(st.session_state.nama_pengguna, st.session_state.umur_pengguna, 365, "PREMIUM" if st.session_state.is_premium else "BIASA")
-        st.rerun()
-    st.sidebar.write(f"Mode sekarang: {'PREMIUM 👑' if st.session_state.is_premium else 'BIASA'}")
-    if st.sidebar.button("🩹 Betulkan Hayden Sekarang"):
-        hayden_self_heal(); st.sidebar.success("Dah check!"); st.rerun()
-if st.sidebar.button("Tukar Nama / Keluar"):
-    padam_cookie(); st.session_state.profile_done=False; st.session_state.cookie_dibaca=True; st.session_state.login_nama=""; st.session_state.login_umur=0; st.session_state.mode_chat="biasa"; st.rerun()
-if IS_ADMIN:
-    st.sidebar.write("---"); st.sidebar.subheader("🔒 ADMIN - BUAT KOD")
-    jenis_kod = st.sidebar.radio("Jenis:", ["BIASA","PREMIUM"])
-    hari_p = st.sidebar.selectbox("Pakej:", [7,14,21,30])
-    if st.sidebar.button("Buat Kod Baru"):
-        kod_baru = buat_kod_baru(hari_p, jenis_kod)
-        st.sidebar.success(f"Kod Baru: {kod_baru}")
-    st.sidebar.write("SENARAI KOD (20 terakhir):")
-    for k,v in list(load_kod().items())[-20:]:
-        st.sidebar.write(f"{k} | {v.get('jenis')} | {v.get('status')} | {v.get('used_by','-')}")
-if st.session_state.mode_chat=="group" and IS_ADMIN:
-    st.subheader("💬 Group Chat - Adam + Acap + Hayden")
-    tg = load_topik_group()
-    if tg.get("topik"): st.write(f"Topik: {tg.get('topik')}")
-    chat_g = load_chat_group()
-    for m in chat_g[-50:]:
-        if m.get("nama")=="Hayden":
-            with st.chat_message("assistant"): st.write(f"**Hayden:** {m.get('text','')}")
-        else:
-            with st.chat_message("user"): st.write(f"**{m.get('nama','')}:** {m.get('text','')}")
-    if st.button("🗑️ Padam Group Chat"):
-        save_chat_group([]); save_topik_group(""); st.rerun()
-    tanya_g = st.chat_input("Tulis kat group... Adam / Acap")
-    if tanya_g:
-        chat_g = load_chat_group()
-        chat_g.append({"nama": st.session_state.nama_pengguna.capitalize(), "text": tanya_g})
-        save_chat_group(chat_g)
-        with st.spinner("Hayden tengah fikir..."):
-            jaw, sumber = tanya_hayden(tanya_g, "group")
-        chat_g = load_chat_group()
-        chat_g.append({"nama": "Hayden", "text": jaw})
-        save_chat_group(chat_g)
-        if len(tanya_g.split())>3: save_topik_group(tanya_g)
-        st.rerun()
-else:
-    if st.session_state.chat_biasa:
-        st.write(f"### {st.session_state.tajuk_chat}")
-    for m in st.session_state.chat_biasa:
-        with st.chat_message(m["role"]): st.write(m["text"])
-    tanya = st.chat_input("Tanya Hayden AI...")
-    if tanya:
-        if len(st.session_state.chat_biasa)==0:
-            st.session_state.tajuk_chat = buat_tajuk_auto(tanya)
-        st.session_state.chat_biasa.append({"role":"user","text":tanya})
-        with st.chat_message("user"): st.write(tanya)
-        with st.chat_message("assistant"):
-            with st.spinner("Hayden tengah fikir..."):
-                jaw, sumber = tanya_hayden(tanya, "biasa")
-                st.write(jaw); st.caption(f"Jawab dari: {sumber} | Otak: {len(load_otak())} soalan")
-                st.session_state.chat_biasa.append({"role":"assistant","text":jaw})
-        tambah_recent(st.session_state.nama_pengguna, st.session_state.tajuk_chat, st.session_state.chat_biasa)
-        st.rerun()
+        quota["biasa_used"] += 1
+        user["biasa_used"] = user.get("biasa_used", 0) + 1
+
+    reply = call_ai(chat_obj["messages"], mode, db, quota)
+    chat_obj["messages"].append({"role": "ai", "text": reply})
+    save_db(db)
+    return jsonify({"ok": True, "reply": reply, "chat_id": chat_id, "title": chat_obj["title"]})
+
+@app.route("/api/recents/<user_id>")
+def recents(user_id):
+    db = load_db()
+    out = []
+    for c in db["chats"].values():
+        if c["user_id"] == user_id:
+            out.append({"id": c["id"], "title": c["title"]})
+    out.reverse()  # Paling baru kat atas
+    return jsonify(out)
+
+@app.route("/api/chat/<chat_id>")
+def get_chat(chat_id):
+    db = load_db()
+    c = db["chats"].get(chat_id)
+    if not c:
+        return jsonify({"ok": False})
+    return jsonify(c)
+
+@app.route("/api/me/<user_id>")
+def me(user_id):
+    db = load_db()
+    user = db["users"].get(user_id)
+    if not user:
+        return jsonify({"ok": False})
+    check_expired(user)
+    save_db(db)
+    quota = get_quota(db)
+    limit = get_user_limit(user) if user.get("plan") != "premium" else 999999
+    return jsonify({"user": user, "my_left": max(0, limit - user.get("biasa_used", 0)) if user.get("plan") != "premium" else "UNLIMITED",
+                    "total_premium_left": LIMIT_PREMIUM_TOTAL - quota["premium_used"],
+                    "total_biasa_left": LIMIT_BIASA_TOTAL - quota["biasa_used"]})
+
+# ============ HTML SIMPLE UNTUK TEST ============
+HTML = """
+<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hayden AI</title>
+<style>body{background:#0f0f0f;color:#fff;font-family:Arial;padding:16px}input,select{width:100%;padding:12px;margin:6px 0;border-radius:10px;border:0;background:#2a2a2a;color:#fff}button{padding:12px;border:0;border-radius:10px;font-weight:bold;cursor:pointer;background:#fff;color:#000;width:100%;margin-top:6px}.msg{padding:10px;border-radius:10px;margin:6px 0;white-space:pre-wrap}.user{background:#fff;color:#000}.ai{background:#222}#chat{max-height:400px;overflow-y:auto}</style></head>
+<body><h2>✨ Hayden AI - main.py</h2>
+<div id="register"><input id="nama" placeholder="Nama"><input id="umur" placeholder="Umur" type="number">
+<select id="pakej"><option value="FREE">FREE - 50 sehari</option><option value="BIASA-7">BIASA Seminggu RM2</option><option value="BIASA-14">BIASA 2 Minggu RM4</option><option value="BIASA-21">BIASA 3 Minggu RM5</option><option value="BIASA-30">BIASA Sebulan RM8</option><option value="PREMIUM-7">PREMIUM Seminggu RM5</option><option value="PREMIUM-14">PREMIUM 2 Minggu RM7</option><option value="PREMIUM-21">PREMIUM 3 Minggu RM9</option><option value="PREMIUM-30">PREMIUM Sebulan RM12</option></select>
+<input id="kod" placeholder="Kod Pembayaran (kalau beli)"><button onclick="register()">Masuk</button></div>
+<div id="main" style="display:none"><div id="info"></div><button onclick="tukar('biasa')">BIASA</button><button onclick="tukar('premium')">PREMIUM</button><div id="chat"></div><div id="recents"></div><input id="txt" placeholder="Tanya Hayden..."><button onclick="send()">Hantar</button></div>
+<script>
+let uid=null, mode='biasa', cid=null;
+async function register(){ let r=await fetch('/api/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({nama:document.getElementById('nama').value,umur:document.getElementById('umur').value,pakej:document.getElementById('pakej').value,kod:document.getElementById('kod').value})}); let j=await r.json(); if(!j.ok){alert(j.msg);return;} uid=j.user_id; localStorage.setItem('hayden_uid',uid); document.getElementById('register').style.display='none'; document.getElementById('main').style.display='block'; loadMe(); loadRecents(); }
+async function loadMe(){ let r=await fetch('/api/me/'+uid); let j=await r.json(); document.getElementById('info').innerHTML=`👤 ${j.user.nama} • ${j.user.pakej} • Baki kau: ${j.my_left} • Premium total: ${j.total_premium_left} • Biasa total: ${j.total_biasa_left}`; }
+async function loadRecents(){ let r=await fetch('/api/recents/'+uid); let j=await r.json(); document.getElementById('recents').innerHTML='<b>Recents</b><br>'+j.map(c=>`<button onclick="openChat('${c.id}')">${c.title}</button>`).join(''); }
+async function openChat(id){ cid=id; let r=await fetch('/api/chat/'+id); let j=await r.json(); document.getElementById('chat').innerHTML=j.messages.map(m=>`<div class="msg ${m.role==='user'?'user':'ai'}">${m.text}</div>`).join(''); }
+async function send(){ let t=document.getElementById('txt').value; if(!t)return; document.getElementById('txt').value=''; let r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:uid,text:t,chat_id:cid,mode})}); let j=await r.json(); if(!j.ok){alert(j.msg);return;} cid=j.chat_id; openChat(cid); loadMe(); loadRecents(); }
+async function tukar(m){ if(m==='premium'){ let p=prompt('Pilih pakej Premium: PREMIUM-7 RM5, PREMIUM-14 RM7, PREMIUM-21 RM9, PREMIUM-30 RM12\\nTaip contoh: PREMIUM-7'); let k=prompt('Masukkan Kod:'); let r=await fetch('/api/tukar_mode',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:uid,mode:m,pakej:p,kod:k})}); let j=await r.json(); alert(j.msg); if(j.ok)mode='premium'; loadMe(); return; } let r=await fetch('/api/tukar_mode',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:uid,mode:m})}); let j=await r.json(); alert(j.msg); if(j.ok)mode=m; loadMe(); }
+if(localStorage.getItem('hayden_uid')){ uid=localStorage.getItem('hayden_uid'); document.getElementById('register').style.display='none'; document.getElementById('main').style.display='block'; loadMe(); loadRecents(); }
+</script></body></html>
+"""
+
+if __name__ == "__main__":
+    print("=== HAYDEN AI RUN ===")
+    print("Buka: http://localhost:5000")
+    print("OWNER_ID kau kosong lagi. Register dulu, lepas tu tengok hayden_db.json untuk copy ID kau masuk OWNER_ID.")
+    app.run(host="0.0.0.0", port=5000, debug=True)
