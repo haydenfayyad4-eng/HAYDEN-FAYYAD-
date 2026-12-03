@@ -96,8 +96,7 @@ def check_user_aktif(nama):
             baki = (info.get("expiry",0)-time.time())/86400
             if baki > 0: return True, int(baki)+1
             else: info["status"]="DAH EXPIRED"; save_kod(semua)
-
-return False, 0
+    return False, 0
 def get_jenis_user(nama):
     if nama.lower().strip() in ADMIN_NAMA: return "ADMIN"
     semua = load_kod()
@@ -175,8 +174,9 @@ def padam_cookie():
         cookie_mgr.delete("hayden_nama"); cookie_mgr.delete("hayden_umur"); cookie_mgr.delete("hayden_jenis")
     except: pass
 for k, v in [("profile_done", False), ("nama_pengguna", ""), ("umur_pengguna", 0), ("is_premium", False), ("is_admin", False), ("chat_biasa", []), ("login_nama", ""), ("login_umur", 0), ("cookie_dibaca", False), ("admin_mode", "PREMIUM"), ("mode_chat", "biasa"), ("chat_id", str(int(time.time()))), ("tajuk_chat", "Chat Baru")]: st.session_state.setdefault(k, v)
- st.markdown("""<style>[data-testid="stAppViewContainer"]{background: linear-gradient(135deg,#0000CC 0%, #3B00FF 40%, #7B00FF 75%, #B800FF 100%) !important;}[data-testid="stSidebar"]{background:#1400A0 !important;}[data-testid="stSidebar"] *{color:#FFD700 !important;} [data-testid="stChatMessage"]{background:rgba(0,0,0,0.35) !important; border-radius:15px !important; border:1px solid #FFD700 !important;} h1,h2,h3,p,span,div{color:#FFD700 !important;} [data-testid="stChatMessage"] p{color:#FFD700 !important;}</style>""", unsafe_allow_html=True)
- st.title("Hayden AI - PREMIUM 👑" if st.session_state.mode_chat=="biasa" else "Hayden AI - GROUP CHAT 💬")
+if st.session_state.is_premium:
+    st.markdown("""<style>[data-testid="stAppViewContainer"]{background: linear-gradient(135deg,#0000CC 0%, #3B00FF 40%, #7B00FF 75%, #B800FF 100%) !important;}[data-testid="stSidebar"]{background:#1400A0 !important;}[data-testid="stSidebar"] *{color:#FFD700 !important;} [data-testid="stChatMessage"]{background:rgba(0,0,0,0.35) !important; border-radius:15px !important; border:1px solid #FFD700 !important;} h1,h2,h3,p,span,div{color:#FFD700 !important;} [data-testid="stChatMessage"] p{color:#FFD700 !important;}</style>""", unsafe_allow_html=True)
+    st.title("Hayden AI - PREMIUM 👑" if st.session_state.mode_chat=="biasa" else "Hayden AI - GROUP CHAT 💬")
 else:
     st.markdown("""<style>[data-testid="stAppViewContainer"]{background: linear-gradient(135deg,#001AFF,#005CFF,#00C6FF) !important;}[data-testid="stSidebar"]{background:#00C6FF !important;}[data-testid="stSidebar"] *{color:black !important;} [data-testid="stChatMessage"]{background:rgba(255,255,255,0.95) !important; border-radius:15px !important;} h1,h2,h3,p,span,div{color:black !important;} [data-testid="stChatMessage"] p{color:black !important;}</style>""", unsafe_allow_html=True)
     st.title("Hayden AI - BIASA" if st.session_state.mode_chat=="biasa" else "Hayden AI - GROUP CHAT 💬")
@@ -219,15 +219,14 @@ if not st.session_state.profile_done:
         elif umur_in<=0: st.error("Isi umur betul")
         elif umur_in<13: st.error("Kena 13 ke atas")
         elif nama_b.lower() in ADMIN_NAMA:
-
-if kod_b != ADMIN_KOD: st.error("Kod salah!")
+            if kod_b != ADMIN_KOD: st.error("Kod salah!")
             else:
                 nak_premium = (st.session_state.admin_mode == "PREMIUM")
                 st.session_state.nama_pengguna=nama_b; st.session_state.umur_pengguna=int(umur_in)
                 st.session_state.is_admin=True; st.session_state.is_premium=nak_premium
                 st.session_state.profile_done=True; st.session_state.cookie_dibaca=True
                 simpan_cookie(nama_b,int(umur_in),365,"PREMIUM" if nak_premium else "BIASA")
-                st.success(f"Selamat datang bos!"); time.sleep(0.5); st.rerun()
+                st.success("Selamat datang bos!"); time.sleep(0.5); st.rerun()
         else:
             aktif,baki_h = check_user_aktif(nama_b)
             if aktif:
@@ -270,8 +269,7 @@ except:
     GEMINI_BIASA=""; GEMINI_PREMIUM=""; GROQ_KEYS=[]; CF_ACCOUNT=""; CF_TOKEN=""
 def buat_prompt(q, mode="biasa"):
     base = f"Kau Hayden AI, AI Malaysia. Pengguna {st.session_state.nama_pengguna} umur {st.session_state.umur_pengguna}. "
-
-if mode=="group":
+    if mode=="group":
         tg = load_topik_group()
         base += f"Ini GROUP CHAT Adam + Acap + Hayden. Topik group: {tg.get('topik','')}. Jawab macam dalam group, mesra, panggil Adam bos, Acap assistant. "
     else:
@@ -340,7 +338,6 @@ st.sidebar.write("### Projects")
 st.sidebar.write("No projects")
 if st.sidebar.button("➕ Chat Baru", use_container_width=True):
     st.session_state.chat_biasa = []; st.session_state.chat_id = str(int(time.time())); st.session_state.tajuk_chat = "Chat Baru"; st.session_state.mode_chat = "biasa"; st.rerun()
-
 st.sidebar.write("### Recents")
 recents_saya = load_recents(st.session_state.nama_pengguna)
 if not recents_saya:
@@ -353,4 +350,50 @@ else:
             st.session_state.chat_biasa = r.get("chat", []); st.session_state.chat_id = r.get("id"); st.session_state.tajuk_chat = tajuk_papar; st.session_state.mode_chat = "biasa"; st.rerun()
 st.sidebar.write("---")
 st.sidebar.write(f"🧠 Otak: {len(load_otak())} soalan")
-st.si
+if IS_ADMIN:
+    st.sidebar.write("### 🔒 ADMIN")
+    st.sidebar.write(f"Mode Admin: {st.session_state.admin_mode}")
+    if st.sidebar.button("Tukar Mode Admin"):
+        st.session_state.admin_mode = "BIASA" if st.session_state.admin_mode=="PREMIUM" else "PREMIUM"
+        st.session_state.is_premium = (st.session_state.admin_mode=="PREMIUM")
+        st.rerun()
+    if st.sidebar.button("Buat Kod BIASA"):
+        st.sidebar.success(f"Kod: {buat_kod_baru(14, 'BIASA')}")
+    if st.sidebar.button("Buat Kod PREMIUM 👑"):
+        st.sidebar.success(f"Kod: {buat_kod_baru(14, 'PREMIUM')}")
+    if st.sidebar.button("Masuk Group Chat 💬"):
+        st.session_state.mode_chat = "group"; st.rerun()
+    if st.sidebar.button("Keluar Group Chat"):
+        st.session_state.mode_chat = "biasa"; st.rerun()
+if st.session_state.mode_chat == "group":
+    st.subheader("GROUP CHAT - Adam + Acap + Hayden")
+    topik_now = load_topik_group().get("topik","")
+    topik_baru = st.text_input("Topik Group:", value=topik_now)
+    if st.button("Set Topik"):
+        save_topik_group(topik_baru); st.rerun()
+    chats = load_chat_group()
+    for c in chats:
+        with st.chat_message(c.get("role","user")):
+            st.write(f"**{c.get('nama','')}**: {c.get('msg','')}")
+    msg_g = st.chat_input("Tulis dalam group...")
+    if msg_g:
+        chats.append({"role":"user","nama":st.session_state.nama_pengguna,"msg":msg_g})
+        save_chat_group(chats)
+        jawapan, sumber = tanya_hayden(msg_g, "group")
+        chats.append({"role":"assistant","nama":"Hayden","msg":jawapan})
+        save_chat_group(chats)
+        st.rerun()
+else:
+    st.subheader(st.session_state.tajuk_chat)
+    for c in st.session_state.chat_biasa:
+        with st.chat_message(c.get("role","user")):
+            st.write(c.get("msg",""))
+    msg_b = st.chat_input("Tanya Hayden...")
+    if msg_b:
+        if not st.session_state.chat_biasa:
+            st.session_state.tajuk_chat = buat_tajuk_auto(msg_b)
+        st.session_state.chat_biasa.append({"role":"user","msg":msg_b})
+        jawapan, sumber = tanya_hayden(msg_b, "biasa")
+        st.session_state.chat_biasa.append({"role":"assistant","msg":jawapan})
+        tambah_recent(st.session_state.nama_pengguna, st.session_state.tajuk_chat, st.session_state.chat_biasa)
+        st.rerun()
