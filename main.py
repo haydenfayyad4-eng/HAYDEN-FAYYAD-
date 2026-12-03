@@ -1,4 +1,4 @@
-# ================= HAYDEN AI - main.py - AUTO TEST + GROUP CHAT ADMIN JE =================
+# ================= HAYDEN AI - main.py =================
 import streamlit as st
 import requests, time, json, os, random, string, re
 from datetime import datetime, timedelta
@@ -64,9 +64,8 @@ def check_nama_pelik(nama):
     if re.search(r"(.)\1{3,}", nama.lower()): return "Nama pelik. Tulis nama betul."
     return None
 
-# ============ AUTO TEST API - TAKDE BUTANG, AI TEST SENDIRI ============
+# ============ AUTO TEST API - JALAN KAT BELAKANG JE, TAK TUNJUK KAT TENGAH ============
 def test_api_senyap():
-    # Test semua, return list + urutan paling laju
     def cuba(nama, fn):
         mula = time.time()
         try:
@@ -198,7 +197,6 @@ def set_background(mode):
         </style>
         """, unsafe_allow_html=True)
 
-# ============ OPENING ============
 if st.session_state.user is None:
     st.title("✨ Hayden AI")
     nama = st.text_input("👤 Nama Kau", placeholder="Contoh: Amir", key="open_nama")
@@ -209,14 +207,9 @@ if st.session_state.user is None:
         if err_nama: st.error(err_nama)
         else:
             kod2 = kod.strip().upper()
-            # Reset admin setiap kali login baru - ni yang betulkan bug Adam nampak admin
             is_admin_baru = False
             if kod2 == ADMIN_KOD_RAHSIA:
                 is_admin_baru = True
-            if nama.strip().lower() == OWNER_NAMA.lower() and kod2 == ADMIN_KOD_RAHSIA:
-                is_admin_baru = True
-            # Kalau nama kaisar tapi tak masuk kod admin, dia BUKAN admin penuh - dia user biasa premium je
-            # Nak jadi admin mesti masuk kod admin tu. Ni yang buat Adam takkan jadi admin tiba-tiba.
             if is_admin_baru:
                 st.session_state.user = {"nama": nama, "umur": umur, "plan": "premium", "pakej": "OWNER", "expiry": None, "is_admin": True}
                 st.session_state.mode = "premium"
@@ -238,14 +231,12 @@ if st.session_state.user is None:
                 st.session_state.kod_used.append(kod2)
                 st.session_state.user = {"nama": nama, "umur": umur, "plan": info["plan"], "pakej": info["label"], "expiry": expiry.isoformat(), "is_admin": False}
                 st.session_state.mode = info["plan"]
-            # Reset auto test untuk login baru
             st.session_state.api_auto_done = False
             st.session_state.api_hasil = []
             st.rerun()
     st.stop()
 
 user = st.session_state.user
-# KUNCI ADMIN BETUL-BETUL - hanya True kalau is_admin == True, bukan sebab nama je
 is_owner = (user.get("is_admin") is True)
 if user.get("expiry") and not is_owner:
     if datetime.now() > datetime.fromisoformat(user["expiry"]):
@@ -254,7 +245,6 @@ if user.get("expiry") and not is_owner:
 
 set_background(st.session_state.mode)
 
-# ============ AUTO TEST - AI TEST SENDIRI BILA MASUK, TAKDE BUTANG ============
 if not st.session_state.api_auto_done:
     with st.spinner("Hayden tengah auto test semua API..."):
         hasil, urutan = test_api_senyap()
@@ -306,16 +296,12 @@ with st.sidebar:
         left = limit - q["my_biasa_used"]
         st.write(f"⚡ {user['pakej']} - {user['nama']} | {left} / {limit} lagi hari ni")
         st.progress(max(0, left/limit))
-
     st.write(f"**Recents - {user['nama']}**")
     if len(st.session_state.chats) == 0: st.write("Belum ada chat lagi.")
     for idx, ch in enumerate(reversed(st.session_state.chats)):
         real_idx = len(st.session_state.chats)-1-idx
         if st.button(ch.get("title", "Chat Baru"), key=f"recent_{user['nama']}_{real_idx}", use_container_width=True):
             st.session_state.current = real_idx; st.rerun()
-
-    # ============ PRIVATE ADMIN SAHAJA - KUNCI DUA LAPIS ============
-    # Kalau bukan admin, code bawah ni LANGSUNG tak jalan, Adam takkan nampak
     if is_owner:
         st.divider()
         st.write("🔒 **PRIVATE - ADMIN SAHAJA**")
@@ -329,7 +315,6 @@ with st.sidebar:
             hidup = [h for h in st.session_state.api_hasil if h["ok"]]
             if hidup:
                 st.write(f"🏆 Hayden pakai dulu: {sorted(hidup, key=lambda x: x['ms'])[0]['nama']}")
-        # GROUP CHAT - HANYA DALAM IF ADMIN NI JE, USER BIASA TAK NAMPAK
         st.write("💬 **GROUP CHAT - Semua User - ADMIN JE NAMPAK**")
         group = load_group()
         if len(group) == 0: st.write("Belum ada orang borak lagi.")
@@ -361,12 +346,11 @@ with st.sidebar:
             status = "✅ DAH GUNA" if k in st.session_state.kod_used else "🟢 BELUM GUNA"
             st.write(f"{k} = {HARGA[v]['label']} - {status}")
 
+# ============ CHAT UTAMA - YANG KAU BULAT TU DAH BUANG ============
 st.title(f"Hayden - {st.session_state.mode.upper()}")
 st.write(f"Hai {user['nama']}, aku Hayden.")
-st.write(f"🎭 Mood Hayden: {st.session_state.mood} (Auto - ikut apa kau cakap)")
-if is_owner and len(st.session_state.api_hasil) > 0:
-    hidup_count = sum(1 for h in st.session_state.api_hasil if h["ok"])
-    st.write(f"📡 Auto Test: {hidup_count} / {len(st.session_state.api_hasil)} API hidup - Hayden pakai yang paling laju")
+# ❌ BUANG: Mood Hayden line - dah takde kat sini
+# ❌ BUANG: Auto Test line - dah takde kat sini
 
 if st.session_state.current is not None:
     chat = st.session_state.chats[st.session_state.current]
@@ -407,7 +391,6 @@ if prompt:
             msgs_api.append({"role": "assistant" if m["role"] in ["assistant","ai"] else "user", "content": m["text"]})
         reply, guna_api = chat_dengan_api_terbaik(msgs_api, f"[{st.session_state.mood}] {prompt}", q, st.session_state.mode)
         if not reply:
-            # Kalau semua fail, AI auto test balik sekali
             hasil, urutan = test_api_senyap()
             st.session_state.api_hasil = hasil
             st.session_state.api_urutan = urutan
