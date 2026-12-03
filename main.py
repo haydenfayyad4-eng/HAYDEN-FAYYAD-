@@ -1,4 +1,4 @@
-# ================= HAYDEN AI - main.py UNTUK STREAMLIT =================
+# ================= HAYDEN AI - main.py - WARNA CONFIRM JADI =================
 import streamlit as st
 import requests, time, json, os, random, string, re
 from datetime import datetime, timedelta
@@ -54,17 +54,26 @@ def check_nama_pelik(nama):
     if re.search(r"(.)\1{3,}", nama.lower()): return "Nama pelik. Tulis nama betul."
     return None
 
-# Fungsi tunjuk chat dengan WARNA TERUS - confirm keluar
-def tunjuk_chat(text, siapa, mode):
-    text = text.replace("<", "&lt;").replace(">", "&gt;").replace("\n", "<br>")
-    if siapa == "user":
-        st.markdown(f'<div style="background:#FFFFFF;color:#000000;padding:13px 15px;border-radius:14px;margin:8px 0;line-height:1.5;text-align:right;border:1px solid #ddd;">{text}</div>', unsafe_allow_html=True)
-    elif mode == "premium":
-        # PREMIUM = Purple campur Biru Pekat, tulisan Emas
-        st.markdown(f'<div style="background:linear-gradient(135deg,#7B1FA2 0%,#1A237E 55%,#4A148C 100%);background-color:#4A148C;color:#FFD700;padding:13px 15px;border-radius:14px;margin:8px 0;line-height:1.5;border:1px solid #FFD700;"><b>Hayden PREMIUM:</b><br>{text}</div>', unsafe_allow_html=True)
+# ============ FUNGSI WARNA - PAKAI st.html, BUKAN st.markdown ============
+def kotak_ai(text, mode):
+    text = str(text).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\n", "<br>")
+    if mode == "premium":
+        # PREMIUM = PURPLE + BIRU PEKAT, TULISAN EMAS
+        html = f"""<div style="background-color:#4A148C;background:linear-gradient(135deg,#7B1FA2 0%,#1A237E 55%,#4A148C 100%);color:#FFD700;padding:16px;border-radius:14px;margin:10px 0;border:2px solid #FFD700;font-size:16px;line-height:1.6;"><span style="color:#FFD700;font-weight:bold;">👑 Hayden PREMIUM</span><br><span style="color:#FFD700;">{text}</span></div>"""
     else:
-        # BIASA = Biru Laut, tulisan Putih
-        st.markdown(f'<div style="background:#0077B6;background-color:#0077B6;color:#FFFFFF;padding:13px 15px;border-radius:14px;margin:8px 0;line-height:1.5;"><b>Hayden BIASA:</b><br>{text}</div>', unsafe_allow_html=True)
+        # BIASA = BIRU LAUT, TULISAN PUTIH
+        html = f"""<div style="background-color:#0077B6;background:#0077B6;color:#FFFFFF;padding:16px;border-radius:14px;margin:10px 0;font-size:16px;line-height:1.6;"><span style="color:#FFFFFF;font-weight:bold;">⚡ Hayden BIASA</span><br><span style="color:#FFFFFF;">{text}</span></div>"""
+    st.html(html)
+
+def kotak_user(text):
+    text = str(text).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\n", "<br>")
+    st.html(f"""<div style="background-color:#FFFFFF;background:#FFFFFF;color:#000000;padding:14px;border-radius:14px;margin:10px 0;text-align:right;border:1px solid #CCCCCC;font-size:16px;line-height:1.6;">{text}</div>""")
+
+def banner_mode(mode):
+    if mode == "premium":
+        st.html("""<div style="background-color:#4A148C;background:linear-gradient(90deg,#7B1FA2,#1A237E,#4A148C);color:#FFD700;padding:18px;border-radius:14px;text-align:center;border:2px solid #FFD700;font-size:20px;font-weight:bold;">👑 HAYDEN PREMIUM - PURPLE + BIRU PEKAT + EMAS</div>""")
+    else:
+        st.html("""<div style="background-color:#0077B6;background:#0077B6;color:#FFFFFF;padding:18px;border-radius:14px;text-align:center;font-size:20px;font-weight:bold;">⚡ HAYDEN BIASA - BIRU LAUT + PUTIH</div>""")
 
 if "user" not in st.session_state: st.session_state.user = None
 if "chats" not in st.session_state: st.session_state.chats = []
@@ -89,12 +98,13 @@ def save_group(msg):
     with open(GROUP_FILE, "w") as f: json.dump(data, f)
 
 st.set_page_config(page_title="Hayden AI", layout="wide")
-# Kotak tekan hitam - ni je pakai CSS
+
+# Kotak tekan hitam - pakai CSS global, ni je yang pakai CSS
 st.markdown("""
 <style>
-.stButton > button { background-color: #000000 !important; color: #ffffff !important; border: 1px solid #444444 !important; border-radius: 12px !important; }
-.stButton > button:hover { background-color: #1a1a1a !important; color: #ffffff !important; }
-.stTextInput input, .stNumberInput input, .stSelectbox div[data-baseweb="select"] { background-color: #1a1a1a !important; color: white !important; }
+.stButton > button { background-color:#000000 !important; color:#FFFFFF !important; border:1px solid #555555 !important; border-radius:12px !important; }
+.stButton > button:hover { background-color:#222222 !important; }
+.stTextInput input, .stNumberInput input { background-color:#1a1a1a !important; color:white !important; }
 </style>
 """, unsafe_allow_html=True)
 
@@ -213,10 +223,12 @@ with st.sidebar:
 
 # ============ CHAT UTAMA ============
 st.title(f"Hayden - {st.session_state.mode.upper()}")
+# BANNER WARNA - NI CONFIRM NAMPAK, KALAU NI PUN TAKDE WARNA MAKNANYA KAU TAK REBOOT
+banner_mode(st.session_state.mode)
 st.write(f"Hai {user['nama']}, aku Hayden.")
 
-# ============ MOOD - KAT ATAS, BAWAH HAYDEN ============
-st.markdown(f'<div style="background:#111111;padding:12px;border-radius:14px;border:1px solid #333;margin-bottom:12px;">🎭 <b>Mood Hayden Sekarang: {st.session_state.mood}</b></div>', unsafe_allow_html=True)
+# MOOD - KAT ATAS, BAWAH HAYDEN
+st.html(f"""<div style="background-color:#111111;background:#111111;color:#FFFFFF;padding:12px;border-radius:14px;border:1px solid #333;margin-bottom:12px;">🎭 <b>Mood Hayden Sekarang: {st.session_state.mood}</b></div>""")
 m1, m2, m3, m4 = st.columns(4)
 with m1:
     if st.button("😐 Biasa", use_container_width=True): st.session_state.mood = "Biasa"; st.rerun()
@@ -227,15 +239,13 @@ with m3:
 with m4:
     if st.button("😞 Kecewa", use_container_width=True): st.session_state.mood = "Kecewa"; st.rerun()
 
-# Papar chat lama - warna ikut mode
 if st.session_state.current is not None:
     chat = st.session_state.chats[st.session_state.current]
     for m in chat["messages"]:
         if m["role"] == "user":
-            tunjuk_chat(m["text"], "user", st.session_state.mode)
+            kotak_user(m["text"])
         else:
-            # Simpan mode masa jawab, supaya kalau tukar mode pun warna lama tak lari
-            tunjuk_chat(m["text"], "ai", m.get("mode_saat_jawab", st.session_state.mode))
+            kotak_ai(m["text"], m.get("mode_saat_jawab", st.session_state.mode))
 
 prompt = st.chat_input("Tanya Hayden apa-apa...")
 if prompt:
