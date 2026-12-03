@@ -1,4 +1,4 @@
-# ================= HAYDEN AI - main.py - WARNA CONFIRM JADI =================
+# ================= HAYDEN AI - main.py =================
 import streamlit as st
 import requests, time, json, os, random, string, re
 from datetime import datetime, timedelta
@@ -54,26 +54,19 @@ def check_nama_pelik(nama):
     if re.search(r"(.)\1{3,}", nama.lower()): return "Nama pelik. Tulis nama betul."
     return None
 
-# ============ FUNGSI WARNA - PAKAI st.html, BUKAN st.markdown ============
+# ============ WARNA CHAT - NI JE TEMPAT WARNA ============
 def kotak_ai(text, mode):
     text = str(text).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\n", "<br>")
     if mode == "premium":
-        # PREMIUM = PURPLE + BIRU PEKAT, TULISAN EMAS
-        html = f"""<div style="background-color:#4A148C;background:linear-gradient(135deg,#7B1FA2 0%,#1A237E 55%,#4A148C 100%);color:#FFD700;padding:16px;border-radius:14px;margin:10px 0;border:2px solid #FFD700;font-size:16px;line-height:1.6;"><span style="color:#FFD700;font-weight:bold;">👑 Hayden PREMIUM</span><br><span style="color:#FFD700;">{text}</span></div>"""
+        # PREMIUM: tulisan EMAS, background PURPLE + BIRU PEKAT
+        st.html(f'<div style="background:linear-gradient(135deg,#7B1FA2 0%,#1A237E 60%,#4A148C 100%);background-color:#4A148C;color:#FFD700;padding:16px;border-radius:14px;margin:10px 0;border:2px solid #FFD700;font-size:16px;line-height:1.6;"><div style="color:#FFD700;">{text}</div></div>')
     else:
-        # BIASA = BIRU LAUT, TULISAN PUTIH
-        html = f"""<div style="background-color:#0077B6;background:#0077B6;color:#FFFFFF;padding:16px;border-radius:14px;margin:10px 0;font-size:16px;line-height:1.6;"><span style="color:#FFFFFF;font-weight:bold;">⚡ Hayden BIASA</span><br><span style="color:#FFFFFF;">{text}</span></div>"""
-    st.html(html)
+        # BIASA: tulisan PUTIH, background BIRU LAUT
+        st.html(f'<div style="background:#0077B6;background-color:#0077B6;color:#FFFFFF;padding:16px;border-radius:14px;margin:10px 0;font-size:16px;line-height:1.6;"><div style="color:#FFFFFF;">{text}</div></div>')
 
 def kotak_user(text):
     text = str(text).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\n", "<br>")
-    st.html(f"""<div style="background-color:#FFFFFF;background:#FFFFFF;color:#000000;padding:14px;border-radius:14px;margin:10px 0;text-align:right;border:1px solid #CCCCCC;font-size:16px;line-height:1.6;">{text}</div>""")
-
-def banner_mode(mode):
-    if mode == "premium":
-        st.html("""<div style="background-color:#4A148C;background:linear-gradient(90deg,#7B1FA2,#1A237E,#4A148C);color:#FFD700;padding:18px;border-radius:14px;text-align:center;border:2px solid #FFD700;font-size:20px;font-weight:bold;">👑 HAYDEN PREMIUM - PURPLE + BIRU PEKAT + EMAS</div>""")
-    else:
-        st.html("""<div style="background-color:#0077B6;background:#0077B6;color:#FFFFFF;padding:18px;border-radius:14px;text-align:center;font-size:20px;font-weight:bold;">⚡ HAYDEN BIASA - BIRU LAUT + PUTIH</div>""")
+    st.html(f'<div style="background:#FFFFFF;background-color:#FFFFFF;color:#000000;padding:14px;border-radius:14px;margin:10px 0;text-align:right;border:1px solid #CCCCCC;font-size:16px;line-height:1.6;">{text}</div>')
 
 if "user" not in st.session_state: st.session_state.user = None
 if "chats" not in st.session_state: st.session_state.chats = []
@@ -98,8 +91,6 @@ def save_group(msg):
     with open(GROUP_FILE, "w") as f: json.dump(data, f)
 
 st.set_page_config(page_title="Hayden AI", layout="wide")
-
-# Kotak tekan hitam - pakai CSS global, ni je yang pakai CSS
 st.markdown("""
 <style>
 .stButton > button { background-color:#000000 !important; color:#FFFFFF !important; border:1px solid #555555 !important; border-radius:12px !important; }
@@ -223,12 +214,21 @@ with st.sidebar:
 
 # ============ CHAT UTAMA ============
 st.title(f"Hayden - {st.session_state.mode.upper()}")
-# BANNER WARNA - NI CONFIRM NAMPAK, KALAU NI PUN TAKDE WARNA MAKNANYA KAU TAK REBOOT
-banner_mode(st.session_state.mode)
-st.write(f"Hai {user['nama']}, aku Hayden.")
+
+# Banner ikut mode - sama warna dengan chat
+if st.session_state.mode == "premium":
+    st.html('<div style="background:linear-gradient(135deg,#7B1FA2 0%,#1A237E 60%,#4A148C 100%);background-color:#4A148C;color:#FFD700;padding:18px;border-radius:14px;text-align:center;border:2px solid #FFD700;font-size:20px;font-weight:bold;"><span style="color:#FFD700;">👑 HAYDEN PREMIUM - PURPLE + BIRU PEKAT + EMAS</span></div>')
+else:
+    st.html('<div style="background:#0077B6;background-color:#0077B6;color:#FFFFFF;padding:18px;border-radius:14px;text-align:center;font-size:20px;font-weight:bold;"><span style="color:#FFFFFF;">⚡ HAYDEN BIASA - BIRU LAUT + PUTIH</span></div>')
+
+# Hai pun ikut warna mode jugak
+if st.session_state.mode == "premium":
+    st.html(f'<div style="background:linear-gradient(135deg,#7B1FA2 0%,#1A237E 60%,#4A148C 100%);background-color:#4A148C;color:#FFD700;padding:12px;border-radius:12px;margin:10px 0;"><span style="color:#FFD700;">Hai {user["nama"]}, aku Hayden.</span></div>')
+else:
+    st.html(f'<div style="background:#0077B6;background-color:#0077B6;color:#FFFFFF;padding:12px;border-radius:12px;margin:10px 0;"><span style="color:#FFFFFF;">Hai {user["nama"]}, aku Hayden.</span></div>')
 
 # MOOD - KAT ATAS, BAWAH HAYDEN
-st.html(f"""<div style="background-color:#111111;background:#111111;color:#FFFFFF;padding:12px;border-radius:14px;border:1px solid #333;margin-bottom:12px;">🎭 <b>Mood Hayden Sekarang: {st.session_state.mood}</b></div>""")
+st.html(f'<div style="background-color:#111111;background:#111111;color:#FFFFFF;padding:12px;border-radius:14px;border:1px solid #333;margin-bottom:12px;">🎭 <b>Mood Hayden Sekarang: {st.session_state.mood}</b></div>')
 m1, m2, m3, m4 = st.columns(4)
 with m1:
     if st.button("😐 Biasa", use_container_width=True): st.session_state.mood = "Biasa"; st.rerun()
