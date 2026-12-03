@@ -1,407 +1,359 @@
-# ================= HAYDEN AI - main.py - BACA SECRETS BETUL =================
 import streamlit as st
-import requests, time, json, os, random, string, re, urllib.parse
+import json, os, time, re, random, string, urllib.request, difflib
 from datetime import datetime, timedelta
-
-# ============ BACA DARI SECRETS - SUSUNAN TAK PENTING, NAMA KENA BETUL ============
-def ambil_secret(nama, default=""):
+st.set_page_config(page_title="Hayden AI")
+FAIL_KOD = "kod.json"
+FAIL_OTAK = "belajar.json"
+FAIL_CHAT_GROUP = "chat.json"
+FAIL_TOPIK_GROUP = "topik_group.json"
+FAIL_RECENTS = "recents.json"
+try:
+    from extra_streamlit_components import CookieManager
+    cookie_mgr = CookieManager()
+    ADA_COOKIE = True
+except:
+    ADA_COOKIE = False
+    cookie_mgr = None
+ADMIN_KOD = "170511"
+ADMIN_NAMA = ["adam", "acap"]
+def load_otak():
+    if not os.path.exists(FAIL_OTAK): return []
     try:
-        if nama in st.secrets:
-            v = str(st.secrets[nama]).strip()
-            if v and not v.startswith("ISI_"):
-                return v
-    except:
-        pass
-    return default
-
-# Nama dalam Secrets kau:
-# GEMINI_API_KEY, GEMINI_API_KEY2, GROQ_API_KEY, GROQ_API_KEY2
-# CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN, ADMIN_KOD_RAHSIA, OWNER_NAMA, GROUP_FILE
-CLOUDFLARE_ACCOUNT_ID = ambil_secret("CLOUDFLARE_ACCOUNT_ID", "ISI_ACCOUNT_ID")
-# Cuba 2 nama - CLOUDFLARE_API_TOKEN (Secrets kau) atau CLOUDFLARE_TOKEN
-CLOUDFLARE_TOKEN = ambil_secret("CLOUDFLARE_API_TOKEN", "") or ambil_secret("CLOUDFLARE_TOKEN", "ISI_TOKEN")
-GROQ_KEYS = [ambil_secret("GROQ_API_KEY", "GROQ_KEY_1"), ambil_secret("GROQ_API_KEY2", "GROQ_KEY_2")]
-GEMINI_KEYS = [ambil_secret("GEMINI_API_KEY", "GEMINI_KEY_1"), ambil_secret("GEMINI_API_KEY2", "GEMINI_KEY_2")]
-OWNER_NAMA = ambil_secret("OWNER_NAMA", "kaisar")
-ADMIN_KOD_RAHSIA = ambil_secret("ADMIN_KOD_RAHSIA", "170511")
-GROUP_FILE = ambil_secret("GROUP_FILE", "hayden_group.json")
-
-HARGA = {
-    "BIASA-7": {"label": "BIASA Seminggu", "price": 2, "days": 7, "plan": "biasa"},
-    "BIASA-14": {"label": "BIASA 2 Minggu", "price": 4, "days": 14, "plan": "biasa"},
-    "BIASA-21": {"label": "BIASA 3 Minggu", "price": 5, "days": 21, "plan": "biasa"},
-    "BIASA-30": {"label": "BIASA Sebulan", "price": 8, "days": 30, "plan": "biasa"},
-    "PREMIUM-7": {"label": "PREMIUM Seminggu", "price": 5, "days": 7, "plan": "premium"},
-    "PREMIUM-14": {"label": "PREMIUM 2 Minggu", "price": 7, "days": 14, "plan": "premium"},
-    "PREMIUM-21": {"label": "PREMIUM 3 Minggu", "price": 9, "days": 21, "plan": "premium"},
-    "PREMIUM-30": {"label": "PREMIUM Sebulan", "price": 12, "days": 30, "plan": "premium"},
-}
-if "KOD_MAP" not in st.session_state:
-    st.session_state.KOD_MAP = {
-        "HAYDEN-B7-TEST1": "BIASA-7", "HAYDEN-B14-TEST1": "BIASA-14",
-        "HAYDEN-B21-TEST1": "BIASA-21", "HAYDEN-B30-TEST1": "BIASA-30",
-        "HAYDEN-P7-TEST1": "PREMIUM-7", "HAYDEN-P14-TEST1": "PREMIUM-14",
-        "HAYDEN-P21-TEST1": "PREMIUM-21", "HAYDEN-P30-TEST1": "PREMIUM-30",
-    }
-KOD_MAP = st.session_state.KOD_MAP
-LIMIT_FREE = 50
-LIMIT_BIASA_BAYAR = 100
-LIMIT_PREMIUM_TOTAL = 10000
-LIMIT_BIASA_TOTAL = 2200
-
-def kesan_mood_auto(text):
-    t = text.lower()
-    if any(k in t for k in ["sedih","nangis","menangis","stress","penat","letih","down","murung","rindu","kecewa","hampa","marah","benci","geram","tipu","tinggal","putus","sakit hati"]):
-        if any(k in t for k in ["kecewa","hampa","tipu","tinggal","putus","sakit hati","marah","benci","geram"]):
-            return "Kecewa"
-        return "Sedih"
-    if any(k in t for k in ["happy","gembira","best","seronok","syok","terbaik","mantap","padu","haha","hahaha","lol","love","suka","sayang","alhamdulillah","syukur","menang","lulus","berjaya"]):
-        return "Gembira"
-    return "Biasa"
-
-MOOD_PROMPT = {
-    "Biasa": "Jawab macam biasa, santai, tolong betul-betul.",
-    "Gembira": "Kau tengah sangat gembira sebab user happy, ikut happy, excited, semangat, puji user.",
-    "Sedih": "Kau tengah sedih sebab user sedih, perlahan, lembut, memahami, hiburkan user.",
-    "Kecewa": "Kau tengah kecewa sebab user kecewa, merajuk sikit, nada kecewa tapi still tolong dan pujuk.",
-}
-def buat_kod_auto(prefix):
-    return f"{prefix}-{''.join(random.choices(string.ascii_uppercase + string.digits, k=4))}"
-def check_nama_pelik(nama):
-    nama = nama.strip()
-    if len(nama) < 3: return "Nama terlalu pendek. Tulis nama betul."
-    if len(nama) > 20: return "Nama terlalu panjang."
-    if not re.match(r"^[A-Za-z ]+$", nama): return "Nama hanya huruf je. Tak boleh ada nombor / simbol / emoji."
-    if len(set(nama.replace(" ", "").lower())) < 2: return "Nama tak boleh huruf sama je."
-    if nama.lower().replace(" ", "") in ["asdf","qwer","zxcv","xxx","test","123","hahaha","aaaa","zzzz"]: return "Nama tu pelik. Tulis nama betul."
-    if re.search(r"(.)\1{3,}", nama.lower()): return "Nama pelik. Tulis nama betul."
+        with open(FAIL_OTAK, "r", encoding="utf-8") as f:
+            d = json.load(f)
+            return d if isinstance(d, list) else []
+    except: return []
+def save_otak(d):
+    with open(FAIL_OTAK, "w", encoding="utf-8") as f:
+        json.dump(d, f, ensure_ascii=False, indent=2)
+def bersih_teks(t):
+    t = t.lower().strip()
+    t = re.sub(r'[^a-z0-9\s]', '', t)
+    return re.sub(r'\s+', ' ', t)
+def cari_dalam_otak(q):
+    otak = load_otak()
+    if not otak: return None
+    qb = bersih_teks(q)
+    senarai = [bersih_teks(x.get("soalan","")) for x in otak]
+    padan = difflib.get_close_matches(qb, senarai, n=1, cutoff=0.70)
+    if not padan: return None
+    for x in otak:
+        if bersih_teks(x.get("soalan","")) == padan[0]:
+            return x.get("jawapan","")
     return None
-
-def ada_key(key):
-    if not key: return False
-    if key.startswith("ISI_"): return False
-    if key in ["GROQ_KEY_1","GROQ_KEY_2","GEMINI_KEY_1","GEMINI_KEY_2","ISI_TOKEN","ISI_ACCOUNT_ID"]: return False
-    if len(key) < 10: return False
-    return True
-
-def panggil_pollinations(prompt, mood):
+def simpan_ke_otak(q, j):
+    if len(q.strip()) < 5 or len(j.strip()) < 10: return
+    if "pening" in j.lower() and len(j) < 50: return
+    otak = load_otak()
+    for x in otak:
+        if bersih_teks(x.get("soalan","")) == bersih_teks(q):
+            if len(j) > len(x.get("jawapan","")):
+                x["jawapan"] = j
+                save_otak(otak)
+            return
+    otak.append({"soalan": q, "jawapan": j, "masa": time.time()})
+    if len(otak) > 5000: otak = otak[-5000:]
+    save_otak(otak)
+def hayden_self_heal():
+    for fail, deflt in [(FAIL_OTAK, []), (FAIL_KOD, {}), (FAIL_CHAT_GROUP, []), (FAIL_RECENTS, {})]:
+        if not os.path.exists(fail):
+            with open(fail, "w", encoding="utf-8") as f: json.dump(deflt, f)
+        else:
+            try:
+                with open(fail, "r", encoding="utf-8") as f:
+                    d = json.load(f)
+                    if type(d) != type(deflt): raise ValueError("rosak")
+            except:
+                try: os.rename(fail, f"{fail}.rosak-{int(time.time())}")
+                except: pass
+                with open(fail, "w", encoding="utf-8") as f: json.dump(deflt, f)
     try:
-        full = f"Kau Hayden AI, kawan Melayu santai. Mood kau {mood}. {MOOD_PROMPT.get(mood,'')}. User cakap: {prompt}. Jawab dalam Bahasa Melayu santai."
-        url = f"https://text.pollinations.ai/{urllib.parse.quote(full)}?model=openai"
-        r = requests.get(url, timeout=30)
-        if r.status_code == 200 and len(r.text.strip()) > 5:
-            return r.text.strip()
+        otak = load_otak()
+        bersih = [x for x in otak if isinstance(x, dict) and len(x.get("soalan","")) >= 5 and len(x.get("jawapan","")) >= 10]
+        if len(bersih) != len(otak): save_otak(bersih)
     except: pass
-    return ""
-def panggil_groq_api(msgs_api, model, key):
-    r = requests.post("https://api.groq.com/openai/v1/chat/completions", headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"}, json={"model": model, "messages": msgs_api, "max_tokens": 800}, timeout=30)
-    j = r.json()
-    if "choices" in j and len(j["choices"]) > 0:
-        return j["choices"][0]["message"]["content"]
-    return ""
-def panggil_gemini_api(prompt, model, key):
-    r = requests.post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}", json={"contents": [{"parts": [{"text": prompt}]}]}, timeout=30)
-    j = r.json()
-    if "candidates" in j and len(j["candidates"]) > 0 and "content" in j["candidates"][0]:
-        return j["candidates"][0]["content"]["parts"][0].get("text", "")
-    return ""
-def panggil_cloudflare_api(msgs_api):
-    url = f"https://api.cloudflare.com/client/v4/accounts/{CLOUDFLARE_ACCOUNT_ID}/ai/run/@cf/meta/llama-3.1-8b-instruct"
-    r = requests.post(url, headers={"Authorization": f"Bearer {CLOUDFLARE_TOKEN}", "Content-Type": "application/json"}, json={"messages": msgs_api}, timeout=30)
-    j = r.json()
-    if "result" in j and j["result"] and "response" in j["result"]:
-        return j["result"]["response"]
-    return ""
+try: hayden_self_heal()
+except: pass
+def load_kod():
+    if not os.path.exists(FAIL_KOD): return {}
+    try:
+        with open(FAIL_KOD, "r") as f: return json.load(f)
+    except: return {}
+def save_kod(d):
+    with open(FAIL_KOD, "w") as f: json.dump(d, f)
+def buat_kod_baru(hari=14, jenis="BIASA"):
+    prefix = "PREMIUM-" if jenis=="PREMIUM" else "HAYDEN-"
+    kod = prefix + "".join(random.choice(string.ascii_uppercase+string.digits) for _ in range(4))
+    semua = load_kod()
+    semua[kod] = {"status":"BELUM GUNA","used_by":"","created":time.time(),"expiry":0,"hari":hari,"jenis":jenis}
+    save_kod(semua)
+    return kod
+def check_user_aktif(nama):
+    if nama.lower().strip() in ADMIN_NAMA: return True, 999
+    semua = load_kod()
+    for kod, info in semua.items():
+        if info.get("used_by","").lower()==nama.lower().strip() and info.get("status")=="DAH GUNA":
+            baki = (info.get("expiry",0)-time.time())/86400
+            if baki > 0: return True, int(baki)+1
+            else: info["status"]="DAH EXPIRED"; save_kod(semua)
 
-def test_api_senyap():
-    def cuba(nama, fn):
-        mula = time.time()
-        try:
-            r = fn()
-            ms = int((time.time()-mula)*1000)
-            if r and len(str(r).strip()) > 0:
-                return {"nama": nama, "ok": True, "ms": ms, "reply": str(r)[:60], "err": ""}
-            return {"nama": nama, "ok": False, "ms": ms, "reply": "", "err": "Balas kosong"}
-        except Exception as e:
-            return {"nama": nama, "ok": False, "ms": int((time.time()-mula)*1000), "reply": "", "err": str(e)[:100]}
-    hasil = []
-    if ada_key(CLOUDFLARE_TOKEN) and ada_key(CLOUDFLARE_ACCOUNT_ID):
-        hasil.append(cuba("cloudflare", lambda: panggil_cloudflare_api([{"role": "user", "content": "Hi"}])))
-    else:
-        hasil.append({"nama": "cloudflare", "ok": False, "ms": 0, "reply": "", "err": "Key belum isi / Secrets tak jumpa"})
-    if ada_key(GROQ_KEYS[0]):
-        hasil.append(cuba("groq-llama-3.3", lambda: panggil_groq_api([{"role": "user", "content": "Hi"}], "llama-3.3-70b-versatile", GROQ_KEYS[0])))
-        hasil.append(cuba("groq-llama-3.1", lambda: panggil_groq_api([{"role": "user", "content": "Hi"}], "llama-3.1-8b-instant", GROQ_KEYS[0])))
-    else:
-        hasil.append({"nama": "groq-llama-3.3", "ok": False, "ms": 0, "reply": "", "err": "Key belum isi / Secrets tak jumpa"})
-        hasil.append({"nama": "groq-llama-3.1", "ok": False, "ms": 0, "reply": "", "err": "Key belum isi / Secrets tak jumpa"})
-    if ada_key(GEMINI_KEYS[0]):
-        hasil.append(cuba("gemini-2.0", lambda: panggil_gemini_api("Hi", "gemini-2.0-flash", GEMINI_KEYS[0])))
-        hasil.append(cuba("gemini-1.5", lambda: panggil_gemini_api("Hi", "gemini-1.5-flash", GEMINI_KEYS[0])))
-    else:
-        hasil.append({"nama": "gemini-2.0", "ok": False, "ms": 0, "reply": "", "err": "Key belum isi / Secrets tak jumpa"})
-        hasil.append({"nama": "gemini-1.5", "ok": False, "ms": 0, "reply": "", "err": "Key belum isi / Secrets tak jumpa"})
-    hasil.append(cuba("pollinations-free", lambda: panggil_pollinations("Hi", "Biasa")))
-    hidup = sorted([h for h in hasil if h["ok"]], key=lambda x: x["ms"])
-    mati = [h for h in hasil if not h["ok"]]
-    urutan = [h["nama"] for h in hidup] + [h["nama"] for h in mati]
-    return hasil, urutan
+return False, 0
+def get_jenis_user(nama):
+    if nama.lower().strip() in ADMIN_NAMA: return "ADMIN"
+    semua = load_kod()
+    for kod, info in semua.items():
+        if info.get("used_by","").lower()==nama.lower().strip() and info.get("status")=="DAH GUNA":
+            return info.get("jenis","BIASA")
+    return "BIASA"
+def guna_kod(kod_input, nama):
+    kod_input = kod_input.strip().upper()
+    semua = load_kod()
+    if kod_input not in semua: return False, "Kod tak wujud.", "BIASA"
+    info = semua[kod_input]
+    if info.get("status")=="DAH GUNA": return False, f"Kod ni DAH TERBAKAR! Dah guna oleh {info.get('used_by','')}. Beli kod baru.", "BIASA"
+    if info.get("status")=="DAH EXPIRED": return False, "Kod dah expired.", "BIASA"
+    hari = info.get("hari",14); jenis = info.get("jenis","BIASA")
+    info["status"]="DAH GUNA"; info["used_by"]=nama.strip(); info["expiry"]=time.time()+(hari*86400)
+    semua[kod_input]=info; save_kod(semua)
+    return True, f"Ngam! Kod {jenis} aktif {hari} hari.", jenis
+def load_chat_group():
+    if not os.path.exists(FAIL_CHAT_GROUP): return []
+    try:
+        with open(FAIL_CHAT_GROUP, "r", encoding="utf-8") as f:
+            d = json.load(f)
+            return d if isinstance(d, list) else []
+    except: return []
+def save_chat_group(c):
+    with open(FAIL_CHAT_GROUP, "w", encoding="utf-8") as f: json.dump(c[-100:], f, ensure_ascii=False)
+def load_topik_group():
+    if not os.path.exists(FAIL_TOPIK_GROUP): return {"topik":""}
+    try:
+        with open(FAIL_TOPIK_GROUP, "r") as f: return json.load(f)
+    except: return {"topik":""}
+def save_topik_group(topik):
+    with open(FAIL_TOPIK_GROUP, "w") as f: json.dump({"topik":topik}, f)
+def load_recents(nama):
+    if not os.path.exists(FAIL_RECENTS): return []
+    try:
+        with open(FAIL_RECENTS, "r", encoding="utf-8") as f:
+            d = json.load(f)
+            if isinstance(d, dict): return d.get(nama.lower(), [])
+            return []
+    except: return []
+def save_recents(nama, senarai):
+    try:
+        with open(FAIL_RECENTS, "r", encoding="utf-8") as f: d = json.load(f)
+        if not isinstance(d, dict): d = {}
+    except: d = {}
+    d[nama.lower()] = senarai[-20:]
+    with open(FAIL_RECENTS, "w", encoding="utf-8") as f: json.dump(d, f, ensure_ascii=False)
+def tambah_recent(nama, tajuk, chat_list):
+    if not chat_list: return
+    senarai = load_recents(nama)
+    for s in senarai:
+        if s.get("id") == st.session_state.chat_id:
+            s["tajuk"] = tajuk; s["chat"] = chat_list; s["masa"] = time.time()
+            save_recents(nama, senarai); return
+    senarai.insert(0, {"id": st.session_state.chat_id, "tajuk": tajuk, "chat": chat_list, "masa": time.time()})
+    save_recents(nama, senarai[:20])
+def buat_tajuk_auto(msg_pertama):
+    t = msg_pertama.strip()
+    tajuk = " ".join(t.split()[:5])
+    if len(tajuk) > 35: tajuk = tajuk[:35]
+    return tajuk[0].upper() + tajuk[1:] if tajuk else "Chat Baru"
+def simpan_cookie(nama, umur, hari=365, jenis="BIASA"):
+    if not ADA_COOKIE: return
+    try:
+        exp = datetime.now()+timedelta(days=hari)
+        cookie_mgr.set("hayden_nama", nama, expires_at=exp, key="set_nama")
+        cookie_mgr.set("hayden_umur", str(int(umur)), expires_at=exp, key="set_umur")
+        cookie_mgr.set("hayden_jenis", jenis, expires_at=exp, key="set_jenis")
+    except: pass
+def padam_cookie():
+    if not ADA_COOKIE: return
+    try:
+        cookie_mgr.delete("hayden_nama"); cookie_mgr.delete("hayden_umur"); cookie_mgr.delete("hayden_jenis")
+    except: pass
+for k,v in [("profile_done",False),("nama_pengguna",""),("umur_pengguna",0),("is_premium",False),("is_admin",False),("chat_biasa",[]),("login_nama",""),("login_umur",0),("cookie_dibaca",False),("admin_mode","PREMIUM"),("mode_chat","biasa"),("chat_id",str(int(time.time()))),("tajuk_chat","Chat Baru")]:
 
-def chat_dengan_api_terbaik(msgs_api, prompt, q, mode, mood):
-    urutan = st.session_state.get("api_urutan", ["groq-llama-3.3", "groq-llama-3.1", "cloudflare", "gemini-2.0", "gemini-1.5", "pollinations-free"])
-    if mode == "biasa":
-        urutan = [x for x in urutan if x != "cloudflare"] + ["cloudflare"]
-    for nama in urutan:
-        try:
-            if nama == "cloudflare" and ada_key(CLOUDFLARE_TOKEN):
-                r = panggil_cloudflare_api(msgs_api)
-                if r: return r, "Cloudflare"
-            elif nama == "groq-llama-3.3" and ada_key(GROQ_KEYS[0]):
-                key = GROQ_KEYS[q["groq_used"] % len(GROQ_KEYS)]
-                if not ada_key(key): continue
-                r = panggil_groq_api(msgs_api, "llama-3.3-70b-versatile", key)
-                if r: return r, "Groq 3.3"
-            elif nama == "groq-llama-3.1" and ada_key(GROQ_KEYS[0]):
-                key = GROQ_KEYS[q["groq_used"] % len(GROQ_KEYS)]
-                if not ada_key(key): continue
-                r = panggil_groq_api(msgs_api, "llama-3.1-8b-instant", key)
-                if r: return r, "Groq 3.1"
-            elif nama == "gemini-2.0" and ada_key(GEMINI_KEYS[0]):
-                key = GEMINI_KEYS[q["gemini_used"] % len(GEMINI_KEYS)]
-                if not ada_key(key): continue
-                r = panggil_gemini_api(prompt, "gemini-2.0-flash", key)
-                if r: return r, "Gemini 2.0"
-            elif nama == "gemini-1.5" and ada_key(GEMINI_KEYS[0]):
-                key = GEMINI_KEYS[q["gemini_used"] % len(GEMINI_KEYS)]
-                if not ada_key(key): continue
-                r = panggil_gemini_api(prompt, "gemini-1.5-flash", key)
-                if r: return r, "Gemini 1.5"
-            elif nama == "pollinations-free":
-                r = panggil_pollinations(prompt, mood)
-                if r: return r, "Free Backup"
-        except:
-            continue
-    return "Eh sorry, aku tengah loading sikit. Cuba taip lagi sekali.", "Local"
-
-if "user" not in st.session_state: st.session_state.user = None
-if "chats" not in st.session_state: st.session_state.chats = []
-if "current" not in st.session_state: st.session_state.current = None
-if "mode" not in st.session_state: st.session_state.mode = "biasa"
-if "mood" not in st.session_state: st.session_state.mood = "Biasa"
-if "quota" not in st.session_state: st.session_state.quota = {"date": datetime.now().strftime("%Y-%m-%d"), "premium_used": 0, "biasa_used": 0, "groq_used": 0, "gemini_used": 0, "my_biasa_used": 0}
-if "kod_used" not in st.session_state: st.session_state.kod_used = []
-if "last_send" not in st.session_state: st.session_state.last_send = 0
-if "kod_terbaru" not in st.session_state: st.session_state.kod_terbaru = ""
-if "api_hasil" not in st.session_state: st.session_state.api_hasil = []
-if "api_urutan" not in st.session_state: st.session_state.api_urutan = ["groq-llama-3.3", "groq-llama-3.1", "cloudflare", "gemini-2.0", "gemini-1.5", "pollinations-free"]
-if "api_auto_done" not in st.session_state: st.session_state.api_auto_done = False
-if st.session_state.quota["date"] != datetime.now().strftime("%Y-%m-%d"):
-    st.session_state.quota = {"date": datetime.now().strftime("%Y-%m-%d"), "premium_used": 0, "biasa_used": 0, "groq_used": 0, "gemini_used": 0, "my_biasa_used": 0}
-
-def load_group():
-    if os.path.exists(GROUP_FILE):
-        try:
-            with open(GROUP_FILE, "r") as f: return json.load(f)
-        except: return []
-    return []
-def save_group(msg):
-    data = load_group(); data.append(msg); data = data[-100:]
-    with open(GROUP_FILE, "w") as f: json.dump(data, f)
-
-st.set_page_config(page_title="Hayden AI", layout="wide")
-def set_background(mode):
-    if mode == "premium":
-        st.markdown("""
-        <style>
-        .stApp { background: linear-gradient(135deg, #7B1FA2 0%, #1A237E 55%, #4A148C 100%) !important; background-color: #4A148C !important; }
-        .stApp, .stApp p, .stApp h1, .stApp h2, .stApp h3, .stApp span, .stApp div { color: #FFD700 !important; }
-        .stApp .stButton > button { background-color: #000000 !important; color: #FFD700 !important; border: 1px solid #FFD700 !important; border-radius: 12px !important; }
-        .stApp input, .stApp textarea { background-color: #1a1a1a !important; color: #FFD700 !important; }
-        [data-testid="stSidebar"] { background: #2A0A4A !important; }
-        [data-testid="stSidebar"] * { color: #FFD700 !important; }
-        </style>
-        """, unsafe_allow_html=True)
-    else:
-        st.markdown("""
-        <style>
-        .stApp { background: #0077B6 !important; background-color: #0077B6 !important; }
-        .stApp, .stApp p, .stApp h1, .stApp h2, .stApp h3, .stApp span, .stApp div { color: #FFFFFF !important; }
-        .stApp .stButton > button { background-color: #000000 !important; color: #FFFFFF !important; border: 1px solid #FFFFFF !important; border-radius: 12px !important; }
-        .stApp input, .stApp textarea { background-color: #005f8f !important; color: #FFFFFF !important; }
-        [data-testid="stSidebar"] { background: #005f8f !important; }
-        [data-testid="stSidebar"] * { color: #FFFFFF !important; }
-        </style>
-        """, unsafe_allow_html=True)
-
-if st.session_state.user is None:
-    st.title("✨ Hayden AI")
-    nama = st.text_input("👤 Nama Kau", placeholder="Contoh: Amir", key="open_nama")
-    umur = st.number_input("🎂 Umur Kau", min_value=5, max_value=100, value=17, key="open_umur")
-    kod = st.text_input("🎟️ Kod Pembayaran", placeholder="Contoh: HAYDEN-B7-A8K2 - Kosongkan kalau FREE", key="open_kod")
-    if st.button("Masuk Hayden AI", use_container_width=True):
-        err_nama = check_nama_pelik(nama)
-        if err_nama: st.error(err_nama)
-        else:
-            kod2 = kod.strip().upper()
-            is_admin_baru = (kod2 == ADMIN_KOD_RAHSIA)
-            if is_admin_baru:
-                st.session_state.user = {"nama": nama, "umur": umur, "plan": "premium", "pakej": "OWNER", "expiry": None, "is_admin": True}
-                st.session_state.mode = "premium"
-            elif nama.strip().lower() == OWNER_NAMA.lower():
-                st.session_state.user = {"nama": nama, "umur": umur, "plan": "premium", "pakej": "OWNER", "expiry": None, "is_admin": False}
-                st.session_state.mode = "premium"
-            elif not kod2:
-                st.session_state.user = {"nama": nama, "umur": umur, "plan": "free", "pakej": "FREE", "expiry": None, "is_admin": False}
-                st.session_state.mode = "biasa"
-            elif kod2 in st.session_state.kod_used:
-                st.error("Kod ni dah guna. Minta kod baru kat owner."); st.stop()
-            elif kod2 not in KOD_MAP:
-                st.error("Kod salah. Check balik kod yang owner bagi."); st.stop()
+if k not in st.session_state: st.session_state[k]=v
+if st.session_state.is_premium:
+    st.markdown("""<style>[data-testid="stAppViewContainer"]{background: linear-gradient(135deg,#0000CC 0%, #3B00FF 40%, #7B00FF 75%, #B800FF 100%) !important;}[data-testid="stSidebar"]{background:#1400A0 !important;}[data-testid="stSidebar"] *{color:#FFD700 !important;} [data-testid="stChatMessage"]{background:rgba(0,0,0,0.35) !important; border-radius:15px !important; border:1px solid #FFD700 !important;} h1,h2,h3,p,span,div{color:#FFD700 !important;} [data-testid="stChatMessage"] p{color:#FFD700 !important;}</style>""", unsafe_allow_html=True)
+    st.title("Hayden AI - PREMIUM 👑" if st.session_state.mode_chat=="biasa" else "Hayden AI - GROUP CHAT 💬")
+else:
+    st.markdown("""<style>[data-testid="stAppViewContainer"]{background: linear-gradient(135deg,#001AFF,#005CFF,#00C6FF) !important;}[data-testid="stSidebar"]{background:#00C6FF !important;}[data-testid="stSidebar"] *{color:black !important;} [data-testid="stChatMessage"]{background:rgba(255,255,255,0.95) !important; border-radius:15px !important;} h1,h2,h3,p,span,div{color:black !important;} [data-testid="stChatMessage"] p{color:black !important;}</style>""", unsafe_allow_html=True)
+    st.title("Hayden AI - BIASA" if st.session_state.mode_chat=="biasa" else "Hayden AI - GROUP CHAT 💬")
+if ADA_COOKIE and not st.session_state.profile_done and not st.session_state.cookie_dibaca:
+    try:
+        time.sleep(0.5)
+        c_nama = cookie_mgr.get("hayden_nama"); c_umur = cookie_mgr.get("hayden_umur"); c_jenis = cookie_mgr.get("hayden_jenis")
+        if c_nama and c_umur:
+            aktif,baki = check_user_aktif(str(c_nama))
+            if aktif:
+                st.session_state.nama_pengguna=str(c_nama); st.session_state.umur_pengguna=int(float(str(c_umur)))
+                st.session_state.is_admin = str(c_nama).lower() in ADMIN_NAMA
+                st.session_state.is_premium = (str(c_jenis)=="PREMIUM") if st.session_state.is_admin else (str(c_jenis)=="PREMIUM" or get_jenis_user(str(c_nama))=="PREMIUM")
+                st.session_state.profile_done=True; st.session_state.cookie_dibaca=True; st.rerun()
             else:
-                info = HARGA[KOD_MAP[kod2]]
-                expiry = datetime.now() + timedelta(days=info["days"])
-                st.session_state.kod_used.append(kod2)
-                st.session_state.user = {"nama": nama, "umur": umur, "plan": info["plan"], "pakej": info["label"], "expiry": expiry.isoformat(), "is_admin": False}
-                st.session_state.mode = info["plan"]
-            st.session_state.api_auto_done = False
-            st.session_state.api_hasil = []
-            st.rerun()
+                padam_cookie(); st.session_state.cookie_dibaca=True; st.session_state.login_nama=str(c_nama); st.session_state.login_umur=int(float(str(c_umur)))
+        else: st.session_state.cookie_dibaca=True
+    except: st.session_state.cookie_dibaca=True
+if not st.session_state.profile_done:
+    st.subheader("Hai, aku Hayden AI 👋")
+    st.write("BIASA: RM1 Seminggu | PREMIUM 👑: RM5 Seminggu")
+    st.write("### 1️⃣ Nama Kau")
+    nama_in = st.text_input("Nama:", value=st.session_state.login_nama, placeholder="Contoh: Ali")
+    st.write("### 2️⃣ Umur Kau")
+    umur_in = st.number_input("Umur:", min_value=0, max_value=100, step=1, value=int(st.session_state.login_umur) if st.session_state.login_umur else 0)
+    st.write("### 3️⃣ Kod Pembayaran")
+    is_admin_nama = nama_in.strip().lower() in ADMIN_NAMA
+    if is_admin_nama:
+        st.success("✅ Selamat datang bos!")
+        st.session_state.admin_mode = "PREMIUM"
+    else:
+        if nama_in.strip():
+            aktif_c,baki_c = check_user_aktif(nama_in.strip())
+            if aktif_c: st.success(f"✅ {nama_in.strip()} dah aktif lagi {baki_c} hari. Tak payah isi kod.")
+            else: st.info("Isi kod baru kat bawah.")
+    kod_in = st.text_input("Kod Pembayaran (kalau ada):", placeholder="Masukkan Kod...", type="password")
+    if st.button("Mula Borak 🚀", use_container_width=True):
+        nama_b = nama_in.strip(); kod_b = kod_in.strip()
+        if len(nama_b)<2: st.error("Nama kena 2 huruf ke atas")
+        elif umur_in<=0: st.error("Isi umur betul")
+        elif umur_in<13: st.error("Kena 13 ke atas")
+        elif nama_b.lower() in ADMIN_NAMA:
+
+if kod_b != ADMIN_KOD: st.error("Kod salah!")
+            else:
+                nak_premium = (st.session_state.admin_mode == "PREMIUM")
+                st.session_state.nama_pengguna=nama_b; st.session_state.umur_pengguna=int(umur_in)
+                st.session_state.is_admin=True; st.session_state.is_premium=nak_premium
+                st.session_state.profile_done=True; st.session_state.cookie_dibaca=True
+                simpan_cookie(nama_b,int(umur_in),365,"PREMIUM" if nak_premium else "BIASA")
+                st.success(f"Selamat datang bos!"); time.sleep(0.5); st.rerun()
+        else:
+            aktif,baki_h = check_user_aktif(nama_b)
+            if aktif:
+                jenis_l = get_jenis_user(nama_b)
+                st.session_state.nama_pengguna=nama_b; st.session_state.umur_pengguna=int(umur_in); st.session_state.is_admin=False; st.session_state.is_premium=(jenis_l=="PREMIUM"); st.session_state.profile_done=True; st.session_state.cookie_dibaca=True; simpan_cookie(nama_b,int(umur_in),baki_h,jenis_l); st.success(f"Selamat datang balik {nama_b}! Aktif lagi {baki_h} hari."); time.sleep(0.5); st.rerun()
+            else:
+                if not kod_b: st.error("Kod kau dah habis / belum aktif. Isi Kod Pembayaran baru.")
+                else:
+                    ok,msg,jenis_b = guna_kod(kod_b, nama_b)
+                    if ok:
+                        st.session_state.nama_pengguna=nama_b; st.session_state.umur_pengguna=int(umur_in); st.session_state.is_admin=False; st.session_state.is_premium=(jenis_b=="PREMIUM"); st.session_state.profile_done=True; st.session_state.cookie_dibaca=True; simpan_cookie(nama_b,int(umur_in),14,jenis_b); st.success(msg); time.sleep(0.5); st.rerun()
+                    else: st.error(msg)
+    st.write("Tak ada kod? Chat Adam / Acap.")
     st.stop()
+if st.session_state.nama_pengguna.lower() not in ADMIN_NAMA:
+    aktif2,_ = check_user_aktif(st.session_state.nama_pengguna)
+    if not aktif2:
+        st.error("Tempoh kau dah habis! Isi Kod Baru kat bawah.")
+        kod_baru = st.text_input("Kod Baru:", placeholder="Masukkan Kod...", type="password")
+        if st.button("Aktifkan Kod Baru"):
+            ok,msg,jenis_b = guna_kod(kod_baru, st.session_state.nama_pengguna)
+            if ok:
+                st.session_state.is_premium=(jenis_b=="PREMIUM"); simpan_cookie(st.session_state.nama_pengguna, st.session_state.umur_pengguna,14,jenis_b); st.success(msg); st.rerun()
+            else: st.error(msg)
+        st.stop()
+IS_ADMIN = st.session_state.get("is_admin", False) or st.session_state.nama_pengguna.lower().strip() in ADMIN_NAMA
+if st.session_state.mode_chat=="group":
+    st.caption(f"💬 GROUP CHAT | Adam + Acap + Hayden | Otak: {len(load_otak())} soalan")
+elif IS_ADMIN:
+    st.caption(f"🔒 ADMIN {st.session_state.nama_pengguna} | Mode: {'PREMIUM 👑' if st.session_state.is_premium else 'BIASA'} | Otak: {len(load_otak())} soalan")
+else:
+    st.caption(f"👑 PREMIUM | Kau: {st.session_state.nama_pengguna} | Otak: {len(load_otak())} soalan" if st.session_state.is_premium else f"BIASA | Kau: {st.session_state.nama_pengguna} | Otak: {len(load_otak())} soalan")
+try:
+    GEMINI_BIASA = str(st.secrets.get("GEMINI_API_KEY","")).strip()
+    GEMINI_PREMIUM = str(st.secrets.get("GEMINI_API_KEY2","")).strip()
+    GROQ_KEYS = [str(st.secrets.get(k,"")).strip() for k in ["GROQ_API_KEY","GROQ_API_KEY2"] if len(str(st.secrets.get(k,"")).strip())>10]
+    CF_ACCOUNT = str(st.secrets.get("CLOUDFLARE_ACCOUNT_ID","")).strip()
+    CF_TOKEN = str(st.secrets.get("CLOUDFLARE_API_TOKEN","")).strip()
+except:
+    GEMINI_BIASA=""; GEMINI_PREMIUM=""; GROQ_KEYS=[]; CF_ACCOUNT=""; CF_TOKEN=""
+def buat_prompt(q, mode="biasa"):
+    base = f"Kau Hayden AI, AI Malaysia. Pengguna {st.session_state.nama_pengguna} umur {st.session_state.umur_pengguna}. "
 
-user = st.session_state.user
-is_owner = (user.get("is_admin") is True)
-if user.get("expiry") and not is_owner:
-    if datetime.now() > datetime.fromisoformat(user["expiry"]):
-        st.warning("Pakej kau dah habis. Kau balik ke FREE.")
-        user["plan"] = "free"; user["pakej"] = "FREE"; user["expiry"] = None; st.session_state.mode = "biasa"
-set_background(st.session_state.mode)
-if not st.session_state.api_auto_done:
-    with st.spinner("Hayden tengah auto test semua API..."):
-        hasil, urutan = test_api_senyap()
-        st.session_state.api_hasil = hasil
-        st.session_state.api_urutan = urutan
-        st.session_state.api_auto_done = True
-    st.rerun()
-
-with st.sidebar:
-    st.title("✨ Hayden")
-    exp = f" • Sampai {datetime.fromisoformat(user['expiry']).strftime('%d/%m/%Y')}" if user.get("expiry") else ""
-    st.write(f"👤 {user['nama']} • {user['umur']} thn • {user['pakej']}{exp}")
-    if st.button("Log Keluar", use_container_width=True):
-        st.session_state.user = None; st.session_state.chats = []; st.session_state.current = None; st.session_state.api_auto_done = False; st.session_state.api_hasil = []; st.rerun()
-    if st.button("+ Chat Baru", use_container_width=True):
-        st.session_state.current = None; st.rerun()
-    st.write("**Mode:**")
-    c1, c2 = st.columns(2)
-    with c1:
-        if st.button("BIASA", use_container_width=True): st.session_state.mode = "biasa"; st.rerun()
-    with c2:
-        if st.button("PREMIUM", use_container_width=True):
-            if is_owner or user.get("plan") == "premium":
-                st.session_state.mode = "premium"; st.rerun()
-            else:
-                st.warning("Nak PREMIUM? Bayar dulu, masuk Kod.")
-                kod_baru = st.text_input("Kod Premium", key="up_kod")
-                if st.button("Aktifkan Premium"):
-                    k2 = kod_baru.strip().upper()
-                    if k2 in st.session_state.kod_used: st.error("Kod dah guna.")
-                    elif k2 not in KOD_MAP or HARGA[KOD_MAP[k2]]["plan"] != "premium": st.error("Kod ni bukan Premium / salah.")
-                    else:
-                        info = HARGA[KOD_MAP[k2]]; expiry = datetime.now() + timedelta(days=info["days"])
-                        st.session_state.kod_used.append(k2)
-                        user["plan"] = "premium"; user["pakej"] = info["label"]; user["expiry"] = expiry.isoformat()
-                        st.session_state.mode = "premium"; st.success("Premium ON"); st.rerun()
-    q = st.session_state.quota
-    if is_owner:
-        st.write(f"👑 OWNER | PREMIUM: {LIMIT_PREMIUM_TOTAL - q['premium_used']:,} / 10,000 | BIASA: {LIMIT_BIASA_TOTAL - q['biasa_used']:,} / 2,200")
-    elif st.session_state.mode == "premium":
-        st.write(f"💎 PREMIUM - {user['nama']} | {user['pakej']} | Unlimited")
+if mode=="group":
+        tg = load_topik_group()
+        base += f"Ini GROUP CHAT Adam + Acap + Hayden. Topik group: {tg.get('topik','')}. Jawab macam dalam group, mesra, panggil Adam bos, Acap assistant. "
     else:
-        limit = LIMIT_BIASA_BAYAR if user.get("plan")=="biasa" else LIMIT_FREE
-        left = limit - q["my_biasa_used"]
-        st.write(f"⚡ {user['pakej']} - {user['nama']} | {left} / {limit} lagi hari ni")
-        st.progress(max(0, left/limit))
-    st.write(f"**Recents - {user['nama']}**")
-    if len(st.session_state.chats) == 0: st.write("Belum ada chat lagi.")
-    for idx, ch in enumerate(reversed(st.session_state.chats)):
-        real_idx = len(st.session_state.chats)-1-idx
-        if st.button(ch.get("title", "Chat Baru"), key=f"recent_{user['nama']}_{real_idx}", use_container_width=True):
-            st.session_state.current = real_idx; st.rerun()
-    if is_owner:
-        st.divider()
-        st.write("🔒 **PRIVATE - ADMIN SAHAJA**")
-        st.write("🧪 **AUTO TEST API**")
-        if len(st.session_state.api_hasil) > 0:
-            for h in st.session_state.api_hasil:
-                if h["ok"]: st.write(f"✅ {h['nama']} HIDUP - {h['ms']}ms")
-                else: st.write(f"❌ {h['nama']} MATI - {h['err'][:60]}")
-        st.write("💬 **GROUP CHAT - ADMIN JE**")
-        group = load_group()
-        if len(group) == 0: st.write("Belum ada orang borak lagi.")
-        else:
-            for g in group[-20:]: st.write(f"**{g.get('nama','?')}** ({g.get('mode','')}): {g.get('text','')[:80]}")
-        if st.button("Clear Group Chat"):
-            if os.path.exists(GROUP_FILE): os.remove(GROUP_FILE)
-            st.rerun()
-        st.divider()
-        st.write("💰 **PAKEJ**")
-        st.write("**BIASA** - Seminggu RM2 | 2 Minggu RM4 | 3 Minggu RM5 | Sebulan RM8")
-        st.write("**PREMIUM** - Seminggu RM5 | 2 Minggu RM7 | 3 Minggu RM9 | Sebulan RM12")
-        st.divider()
-        st.write("🎟️ **BUAT KOD BIASA**")
-        pakej_biasa = st.selectbox("Pilih Pakej Biasa", ["BIASA-7", "BIASA-14", "BIASA-21", "BIASA-30"], key="admin_biasa_pakej")
-        if st.button("✨ Generate Kod Biasa"):
-            prefix = "HAYDEN-B7" if pakej_biasa=="BIASA-7" else "HAYDEN-B14" if pakej_biasa=="BIASA-14" else "HAYDEN-B21" if pakej_biasa=="BIASA-21" else "HAYDEN-B30"
-            kod_baru = buat_kod_auto(prefix); KOD_MAP[kod_baru] = pakej_biasa; st.session_state.kod_terbaru = kod_baru
-            st.success(f"Kod Biasa baru: {kod_baru} untuk {HARGA[pakej_biasa]['label']}"); st.code(kod_baru)
-        st.write("👑 **BUAT KOD PREMIUM**")
-        pakej_prem = st.selectbox("Pilih Pakej Premium", ["PREMIUM-7", "PREMIUM-14", "PREMIUM-21", "PREMIUM-30"], key="admin_prem_pakej")
-        if st.button("✨ Generate Kod Premium"):
-            prefix = "HAYDEN-P7" if pakej_prem=="PREMIUM-7" else "HAYDEN-P14" if pakej_prem=="PREMIUM-14" else "HAYDEN-P21" if pakej_prem=="PREMIUM-21" else "HAYDEN-P30"
-            kod_baru = buat_kod_auto(prefix); KOD_MAP[kod_baru] = pakej_prem; st.session_state.kod_terbaru = kod_baru
-            st.success(f"Kod Premium baru: {kod_baru} untuk {HARGA[pakej_prem]['label']}"); st.code(kod_baru)
-        if st.session_state.kod_terbaru: st.write(f"Kod terakhir: {st.session_state.kod_terbaru}")
-        st.write("**Senarai Kod:**")
-        for k, v in KOD_MAP.items():
-            status = "✅ DAH GUNA" if k in st.session_state.kod_used else "🟢 BELUM GUNA"
-            st.write(f"{k} = {HARGA[v]['label']} - {status}")
+        base += "Jawab Melayu rojak mesra, pendek. "
+    base += "Jangan bagi API key / secrets. Kalau tanya siapa cipta kau, jawab: Aku dicipta oleh bos aku, Adam. Assistant dia Acap. Soalan: " + q
+    return base
+def tanya_gemini(q, key, mode="biasa"):
+    try:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={key}"
+        body = {"contents":[{"parts":[{"text": buat_prompt(q, mode)}]}]}
+        req = urllib.request.Request(url, data=json.dumps(body).encode(), headers={"Content-Type":"application/json"}, method="POST")
+        with urllib.request.urlopen(req, timeout=25) as res:
+            d = json.loads(res.read().decode())
+            return d["candidates"][0]["content"]["parts"][0]["text"]
+    except: return None
+def tanya_groq(q, mode="biasa"):
+    for key in GROQ_KEYS:
+        try:
+            url="https://api.groq.com/openai/v1/chat/completions"
+            body={"model":"llama-3.3-70b-versatile","messages":[{"role":"user","content":buat_prompt(q, mode)}],"temperature":0.7}
+            req=urllib.request.Request(url, data=json.dumps(body).encode(), headers={"Content-Type":"application/json","Authorization":f"Bearer {key}"}, method="POST")
+            with urllib.request.urlopen(req, timeout=25) as res:
+                d=json.loads(res.read().decode()); return d["choices"][0]["message"]["content"]
+        except: continue
+    return None
+def tanya_cf(q, mode="biasa"):
+    if not st.session_state.is_premium or not CF_ACCOUNT or not CF_TOKEN: return None
+    try:
+        url=f"https://api.cloudflare.com/client/v4/accounts/{CF_ACCOUNT}/ai/run/@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+        body={"messages":[{"role":"user","content":buat_prompt(q, mode)}]}
+        req=urllib.request.Request(url, data=json.dumps(body).encode(), headers={"Content-Type":"application/json","Authorization":f"Bearer {CF_TOKEN}"}, method="POST")
+        with urllib.request.urlopen(req, timeout=25) as res:
+            d=json.loads(res.read().decode()); return d["result"]["response"]
+    except: return None
+def tanya_hayden(q, mode="biasa"):
+    for cubaan in range(3):
+        try:
+            if mode=="biasa":
+                j = cari_dalam_otak(q)
+                if j: return j, "OTAK HAYDEN"
+            keys = []
+            if st.session_state.is_premium or mode=="group":
+                if GEMINI_PREMIUM: keys.append(GEMINI_PREMIUM)
+                if GEMINI_BIASA: keys.append(GEMINI_BIASA)
+            else:
+                if GEMINI_BIASA: keys.append(GEMINI_BIASA)
+            for k in keys:
+                j = tanya_gemini(q, k, mode)
+                if j:
+                    if mode=="biasa": simpan_ke_otak(q, j)
+                    return j, "GEMINI - Dah simpan kat otak" if mode=="biasa" else "GEMINI"
+            j = tanya_groq(q, mode)
+            if j:
+                if mode=="biasa": simpan_ke_otak(q, j)
+                return j, "GROQ"
+            j = tanya_cf(q, mode)
+            if j: return j, "CLOUDFLARE"
+            return "Semua API habis. Cuba lagi esok.", "GAGAL"
+        except Exception as e:
+            print(f"Hayden crash {cubaan+1}:", e)
+            hayden_self_heal(); time.sleep(1); continue
+    return "Hayden pening sikit, dia tengah betulkan diri dia. Cuba tanya lagi.", "SELF-HEAL"
+st.sidebar.title("Hayden AI")
+st.sidebar.write(f"Kau: {st.session_state.nama_pengguna}")
+st.sidebar.write("### Projects")
+st.sidebar.write("No projects")
+if st.sidebar.button("➕ Chat Baru", use_container_width=True):
+    st.session_state.chat_biasa = []; st.session_state.chat_id = str(int(time.time())); st.session_state.tajuk_chat = "Chat Baru"; st.session_state.mode_chat = "biasa"; st.rerun()
 
-st.title(f"Hayden - {st.session_state.mode.upper()}")
-st.write(f"Hai {user['nama']}, aku Hayden.")
-if st.session_state.current is not None:
-    chat = st.session_state.chats[st.session_state.current]
-    for m in chat["messages"]:
-        if m["role"] == "user": st.write(f"**Kau:** {m['text']}")
-        else: st.write(f"**Hayden:** {m['text']}")
-        st.write("---")
-prompt = st.chat_input("Tanya Hayden apa-apa...")
-if prompt:
-    now = time.time()
-    if now - st.session_state.last_send < 2:
-        st.warning("Slow sikit, 2 saat."); st.stop()
-    st.session_state.last_send = now
-    st.session_state.mood = kesan_mood_auto(prompt)
-    q = st.session_state.quota
-    if not is_owner:
-        if st.session_state.mode == "biasa":
-            limit = LIMIT_BIASA_BAYAR if user.get("plan")=="biasa" else LIMIT_FREE
-            if q["my_biasa_used"] >= limit: st.error(f"Kuota {limit} dah habis hari ni."); st.stop()
-            if q["biasa_used"] >= LIMIT_BIASA_TOTAL: st.error("Kuota Biasa total habis."); st.stop()
-        if st.session_state.mode == "premium" and user.get("plan") != "premium":
-            st.error("Kau belum beli Premium."); st.stop()
-    if st.session_state.current is None:
-        st.session_state.chats.append({"title": prompt[:35], "messages": []})
-        st.session_state.current = len(st.session_state.chats)-1
-    chat = st.session_state.chats[st.session_state.current]
-    chat["messages"].append({"role": "user", "text": prompt})
-    save_group({"nama": user["nama"], "mode": st.session_state.mode, "text": prompt, "time": datetime.now().strftime("%H:%M")})
-    if st.session_state.mode == "premium": q["premium_used"] += 1
-    else: q["biasa_used"] += 1; q["my_biasa_used"] += 1
-    with st.spinner("Hayden tengah fikir..."):
-        mood_text = MOOD_PROMPT.get(st.session_state.mood, MOOD_PROMPT["Biasa"])
-        msgs_api = [{"role": "system", "content": f"Kau Hayden AI. Mood kau sekarang: {st.session_state.mood}. {mood_text} Cakap Bahasa Melayu santai macam kawan."}]
-        for m in chat["messages"]:
-            msgs_api.append({"role": "assistant" if m["role"] in ["assistant","ai"] else "user", "content": m["text"]})
-        reply, guna_api = chat_dengan_api_terbaik(msgs_api, f"[{st.session_state.mood}] {prompt}", q, st.session_state.mode, st.session_state.mood)
-        chat["messages"].append({"role": "assistant", "text": reply, "mode_saat_jawab": st.session_state.mode})
-    st.rerun()
+st.sidebar.write("### Recents")
+recents_saya = load_recents(st.session_state.nama_pengguna)
+if not recents_saya:
+    st.sidebar.write("Belum ada chat lagi. Borak la dulu.")
+else:
+    for r in recents_saya[:10]:
+        tajuk_papar = r.get("tajuk","Chat Baru")
+        label = f"• {tajuk_papar}" if r.get("id") != st.session_state.chat_id else f"▶ {tajuk_papar}"
+        if st.sidebar.button(label, key=f"recent_{r.get('id')}"):
+            st.session_state.chat_biasa = r.get("chat", []); st.session_state.chat_id = r.get("id"); st.session_state.tajuk_chat = tajuk_papar; st.session_state.mode_chat = "biasa"; st.rerun()
+st.sidebar.write("---")
+st.sidebar.write(f"🧠 Otak: {len(load_otak())} soalan")
+st.si
