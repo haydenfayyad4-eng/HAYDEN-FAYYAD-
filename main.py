@@ -54,7 +54,6 @@ def cari_dalam_otak(q):
 def simpan_ke_otak(q, j):
     if len(q.strip()) < 2 or len(j.strip()) < 2: return
     if "API key" in j or "secrets" in j.lower(): return
-    # Jangan simpan gambar SVG dalam OTAK, nanti berat
     if j.startswith("SVG_CODE::"): return
     otak = load_otak()
     qb = bersih_teks(q)
@@ -68,7 +67,7 @@ def simpan_ke_otak(q, j):
     if len(otak) > 5000: otak = otak[-5000:]
     save_otak(otak)
 
-# ===== TAMBAH BARU 1: PELUKIS SVG - HAYDEN SENDIRI LUKIS, TAK GUNA AI LAIN =====
+# ===== PELUKIS SVG - HAYDEN SENDIRI =====
 def lukis_svg(prompt):
     p = prompt.lower()
     head = '<svg width="300" height="300" viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg" style="background:#FFF8E1;border-radius:16px">'
@@ -334,7 +333,7 @@ def padam_cookie():
     try:
         cookie_mgr.delete("hayden_nama"); cookie_mgr.delete("hayden_umur"); cookie_mgr.delete("hayden_jenis")
     except: pass
-# ===== TAMBAH BARU 3: FUNCTION PAPAR SVG - SUPAYA CHAT LAMA PUN BOLEH TUNJUK GAMBAR =====
+# ===== PAPAR MSG - DAH BETUL, TAKDE TRUE DAH =====
 def papar_msg(msg_text):
     if isinstance(msg_text, str) and msg_text.startswith("SVG_CODE::"):
         try:
@@ -342,13 +341,11 @@ def papar_msg(msg_text):
             teks_part = msg_text.split("||")[1]
             st.markdown(svg_part, unsafe_allow_html=True)
             st.write(teks_part)
-            return True
         except:
             st.write(msg_text)
-            return True
     else:
         st.write(msg_text)
-        return False
+    return None
 for k, v in [("profile_done", False), ("nama_pengguna", ""), ("umur_pengguna", 0), ("is_premium", False), ("is_admin", False), ("chat_biasa", []), ("login_nama", ""), ("login_umur", 0), ("cookie_dibaca", False), ("admin_mode", "PREMIUM"), ("mode_chat", "biasa"), ("chat_id", str(int(time.time()))), ("tajuk_chat", "Chat Baru")]: st.session_state.setdefault(k, v)
 if st.session_state.is_premium:
     st.markdown("""<style>[data-testid="stAppViewContainer"]{background: linear-gradient(135deg,#0000CC 0%, #3B00FF 40%, #7B00FF 75%, #B800FF 100%) !important;}[data-testid="stSidebar"]{background:#1400A0 !important;}[data-testid="stSidebar"] *{color:#FFD700 !important;} [data-testid="stChatMessage"]{background:rgba(0,0,0,0.35) !important; border-radius:15px !important; border:1px solid #FFD700 !important;} h1,h2,h3,p,span,div{color:#FFD700 !important;} [data-testid="stChatMessage"] p{color:#FFD700 !important;} input,textarea{color:#FFD700 !important; background-color:rgba(0,0,0,0.5) !important; caret-color:#FFD700 !important;} [data-testid="stChatInput"]{background-color:rgba(0,0,0,0.5) !important;} [data-testid="stChatInput"] *{color:#FFD700 !important;} input::placeholder,textarea::placeholder{color:rgba(255,215,0,0.6) !important;}</style>""", unsafe_allow_html=True)
@@ -483,30 +480,25 @@ def tanya_cf(q, mode="biasa"):
 def tanya_hayden(q, mode="biasa"):
     for cubaan in range(3):
         try:
-            # ===== TAMBAH BARU 2: LUKIS DULU, SEBELUM OTAK / BERITA / WIKI =====
             if perlu_lukis(q):
                 p = q.lower().replace("lukis","").replace("lukiskan","").replace("buat gambar","").replace("draw","").replace("gambar","").strip()
                 if not p: p = "kucing"
                 svg, jenis = lukis_svg(p)
-                jawapan_svg = f"SVG_CODE::{svg}||Siap bos! Ni aku lukis sendiri guna kod, tak pinjam AI lain. Ni **{jenis}** 🎨\n\nNak lukis lain? Taip `lukis rumah` / `lukis kereta` / `lukis bunga` / `lukis anjing` / `lukis robot`"
+                jawapan_svg = f"SVG_CODE::{svg}||Siap bos! Ni **{jenis}** 🎨"
                 return jawapan_svg, "PELUKIS 🎨 - Hayden Sendiri (SVG)"
-            # 1. OTAK dulu - free, laju
             if mode=="biasa":
                 j = cari_dalam_otak(q)
                 if j: return j, "OTAK HAYDEN 🧠"
-            # 2. BERITA
             if perlu_berita(q):
                 j = cari_berita(q)
                 if j:
                     if mode=="biasa": simpan_ke_otak(q, j)
                     return j, "BERITA 📰"
-            # 3. WIKIPEDIA
             if perlu_wikipedia(q):
                 j = cari_wikipedia(q)
                 if j:
                     if mode=="biasa": simpan_ke_otak(q, j)
                     return j, "WIKIPEDIA 📚"
-            # 4. GEMINI
             keys = []
             if st.session_state.is_premium or mode=="group":
                 if GEMINI_PREMIUM: keys.append(GEMINI_PREMIUM)
@@ -518,12 +510,10 @@ def tanya_hayden(q, mode="biasa"):
                 if j:
                     if mode=="biasa": simpan_ke_otak(q, j)
                     return j, "GEMINI - Dah simpan kat otak" if mode=="biasa" else "GEMINI"
-            # 5. GROQ
             j = tanya_groq(q, mode)
             if j:
                 if mode=="biasa": simpan_ke_otak(q, j)
                 return j, "GROQ"
-            # 6. CLOUDFLARE
             j = tanya_cf(q, mode)
             if j: return j, "CLOUDFLARE"
             if mode=="biasa":
@@ -577,7 +567,10 @@ if st.session_state.mode_chat == "group":
     chats = load_chat_group()
     for c in chats:
         with st.chat_message(c.get("role","user")):
-            papar_msg(c.get('msg','')) if c.get('role')=='assistant' else st.write(f"**{c.get('nama','')}**: {c.get('msg','')}")
+            if c.get("role")=="assistant":
+                papar_msg(c.get("msg",""))
+            else:
+                st.write(f"**{c.get('nama','')}**: {c.get('msg','')}")
             if c.get("sumber"): st.caption(f"Sumber: {c.get('sumber')}")
     msg_g = st.chat_input("Tulis dalam group...")
     if msg_g:
