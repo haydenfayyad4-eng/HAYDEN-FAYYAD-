@@ -35,7 +35,7 @@ def cari_dalam_otak(q):
     if not otak: return None
     qb = bersih_teks(q)
     senarai = [bersih_teks(x.get("soalan","")) for x in otak]
-    padan = difflib.get_close_matches(qb, senarai, n=1, cutoff=0.70)
+    padan = difflib.get_close_matches(qb, senarai, n=1, cutoff=0.55)
     if not padan: return None
     for x in otak:
         if bersih_teks(x.get("soalan","")) == padan[0]:
@@ -173,7 +173,7 @@ def padam_cookie():
     try:
         cookie_mgr.delete("hayden_nama"); cookie_mgr.delete("hayden_umur"); cookie_mgr.delete("hayden_jenis")
     except: pass
-for k, v in [("profile_done", False), ("nama_pengguna", ""), ("umur_pengguna", 0), ("is_premium", False), ("is_admin", False), ("chat_biasa", []), ("login_nama", ""), ("login_umur", 0), ("cookie_dibaca", False), ("admin_mode", "PREMIUM"), ("mode_chat", "biasa"), ("chat_id", str(int(time.time()))), ("tajuk_chat", "Chat Baru")]: st.session_state.setdefault(k, v)
+for k, v in [("profile_done", False), ("nama_pengguna", ""), ("umur_pengguna", 0), ("is_premium", False), ("is_admin", False), ("chat_biasa", []), ("login_nama", ""), ("login_umur", 0), ("cookie_dibaca", False), ("admin_mode", "PREMIUM"), ("mode_chat", "biasa"), ("chat_id", str(int(time.time()))), ("tajuk_chat", "Chat Baru"), ("use_gemini", True), ("use_groq", True), ("use_cf", True), ("use_otak", True)]: st.session_state.setdefault(k, v)
 if st.session_state.is_premium:
     st.markdown("""<style>[data-testid="stAppViewContainer"]{background: linear-gradient(135deg,#0000CC 0%, #3B00FF 40%, #7B00FF 75%, #B800FF 100%) !important;}[data-testid="stSidebar"]{background:#1400A0 !important;}[data-testid="stSidebar"] *{color:#FFD700 !important;} [data-testid="stChatMessage"]{background:rgba(0,0,0,0.35) !important; border-radius:15px !important; border:1px solid #FFD700 !important;} h1,h2,h3,p,span,div{color:#FFD700 !important;} [data-testid="stChatMessage"] p{color:#FFD700 !important;} input,textarea{color:#FFD700 !important; background-color:rgba(0,0,0,0.5) !important; caret-color:#FFD700 !important;} [data-testid="stChatInput"]{background-color:rgba(0,0,0,0.5) !important;} [data-testid="stChatInput"] *{color:#FFD700 !important;} input::placeholder,textarea::placeholder{color:rgba(255,215,0,0.6) !important;}</style>""", unsafe_allow_html=True)
     st.title("Hayden AI - PREMIUM 👑" if st.session_state.mode_chat=="biasa" else "Hayden AI - GROUP CHAT 💬")
@@ -307,27 +307,33 @@ def tanya_cf(q, mode="biasa"):
 def tanya_hayden(q, mode="biasa"):
     for cubaan in range(3):
         try:
-            if mode=="biasa":
+            if mode=="biasa" and st.session_state.get("use_otak", True):
                 j = cari_dalam_otak(q)
-                if j: return j, "OTAK HAYDEN"
+                if j: return j, "OTAK HAYDEN 🧠"
             keys = []
-            if st.session_state.is_premium or mode=="group":
-                if GEMINI_PREMIUM: keys.append(GEMINI_PREMIUM)
-                if GEMINI_BIASA: keys.append(GEMINI_BIASA)
-            else:
-                if GEMINI_BIASA: keys.append(GEMINI_BIASA)
+            if st.session_state.get("use_gemini", True):
+                if st.session_state.is_premium or mode=="group":
+                    if GEMINI_PREMIUM: keys.append(GEMINI_PREMIUM)
+                    if GEMINI_BIASA: keys.append(GEMINI_BIASA)
+                else:
+                    if GEMINI_BIASA: keys.append(GEMINI_BIASA)
             for k in keys:
                 j = tanya_gemini(q, k, mode)
                 if j:
                     if mode=="biasa": simpan_ke_otak(q, j)
                     return j, "GEMINI - Dah simpan kat otak" if mode=="biasa" else "GEMINI"
-            j = tanya_groq(q, mode)
-            if j:
-                if mode=="biasa": simpan_ke_otak(q, j)
-                return j, "GROQ"
-            j = tanya_cf(q, mode)
-            if j: return j, "CLOUDFLARE"
-            return "Semua API habis. Cuba lagi esok.", "GAGAL"
+            if st.session_state.get("use_groq", True):
+                j = tanya_groq(q, mode)
+                if j:
+                    if mode=="biasa": simpan_ke_otak(q, j)
+                    return j, "GROQ"
+            if st.session_state.get("use_cf", True):
+                j = tanya_cf(q, mode)
+                if j: return j, "CLOUDFLARE"
+            if mode=="biasa" and st.session_state.get("use_otak", True):
+                j2 = cari_dalam_otak(q)
+                if j2: return j2, "OTAK HAYDEN 🧠"
+            return "Semua API habis / OFF. Cuba lagi esok.", "GAGAL / OFF"
         except Exception as e:
             print(f"Hayden crash {cubaan+1}:", e)
             hayden_self_heal(); time.sleep(1); continue
@@ -351,6 +357,18 @@ else:
 st.sidebar.write("---")
 st.sidebar.write(f"🧠 Otak: {len(load_otak())} soalan")
 if IS_ADMIN:
+    st.sidebar.write("### 🔒 ADMIN - ON/OFF API")
+    st.sidebar.write("OFF semua = test OTAK je")
+    st.session_state.use_otak = st.sidebar.checkbox("🧠 OTAK Hayden", value=st.session_state.get("use_otak", True), key="cb_otak")
+    st.session_state.use_gemini = st.sidebar.checkbox("✨ Gemini", value=st.session_state.get("use_gemini", True), key="cb_gemini")
+    st.session_state.use_groq = st.sidebar.checkbox("⚡ Groq", value=st.session_state.get("use_groq", True), key="cb_groq")
+    st.session_state.use_cf = st.sidebar.checkbox("☁️ Cloudflare", value=st.session_state.get("use_cf", True), key="cb_cf")
+    if st.sidebar.button("ON Semua API"):
+        st.session_state.use_otak=True; st.session_state.use_gemini=True; st.session_state.use_groq=True; st.session_state.use_cf=True; st.rerun()
+    if st.sidebar.button("OFF Semua API - Test OTAK Je"):
+        st.session_state.use_otak=True; st.session_state.use_gemini=False; st.session_state.use_groq=False; st.session_state.use_cf=False; st.rerun()
+    st.sidebar.write(f"Status: OTAK={'ON' if st.session_state.use_otak else 'OFF'} | Gemini={'ON' if st.session_state.use_gemini else 'OFF'} | Groq={'ON' if st.session_state.use_groq else 'OFF'} | CF={'ON' if st.session_state.use_cf else 'OFF'}")
+    st.sidebar.write("---")
     st.sidebar.write("### 🔒 ADMIN")
     st.sidebar.write(f"Mode Admin: {st.session_state.admin_mode}")
     if st.sidebar.button("Tukar Mode Admin"):
@@ -375,12 +393,13 @@ if st.session_state.mode_chat == "group":
     for c in chats:
         with st.chat_message(c.get("role","user")):
             st.write(f"**{c.get('nama','')}**: {c.get('msg','')}")
+            if c.get("sumber"): st.caption(f"Sumber: {c.get('sumber')}")
     msg_g = st.chat_input("Tulis dalam group...")
     if msg_g:
         chats.append({"role":"user","nama":st.session_state.nama_pengguna,"msg":msg_g})
         save_chat_group(chats)
         jawapan, sumber = tanya_hayden(msg_g, "group")
-        chats.append({"role":"assistant","nama":"Hayden","msg":jawapan})
+        chats.append({"role":"assistant","nama":"Hayden","msg":jawapan,"sumber":sumber})
         save_chat_group(chats)
         st.rerun()
 else:
@@ -388,12 +407,13 @@ else:
     for c in st.session_state.chat_biasa:
         with st.chat_message(c.get("role","user")):
             st.write(c.get("msg",""))
+            if c.get("role")=="assistant" and c.get("sumber"): st.caption(f"Sumber: {c.get('sumber')}")
     msg_b = st.chat_input("Tanya Hayden...")
     if msg_b:
         if not st.session_state.chat_biasa:
             st.session_state.tajuk_chat = buat_tajuk_auto(msg_b)
         st.session_state.chat_biasa.append({"role":"user","msg":msg_b})
         jawapan, sumber = tanya_hayden(msg_b, "biasa")
-        st.session_state.chat_biasa.append({"role":"assistant","msg":jawapan})
+        st.session_state.chat_biasa.append({"role":"assistant","msg":jawapan,"sumber":sumber})
         tambah_recent(st.session_state.nama_pengguna, st.session_state.tajuk_chat, st.session_state.chat_biasa)
         st.rerun()
