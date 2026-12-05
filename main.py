@@ -1,5 +1,6 @@
 import streamlit as st
-import json, os, time, re, random, string, urllib.request, difflib
+import json, os, time, re, random, string, urllib.request, urllib.parse, difflib
+import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta
 st.set_page_config(page_title="Hayden AI")
 FAIL_KOD = "kod.json"
@@ -34,26 +35,106 @@ def cari_dalam_otak(q):
     otak = load_otak()
     if not otak: return None
     qb = bersih_teks(q)
-    senarai = [bersih_teks(x.get("soalan","")) for x in otak]
-    padan = difflib.get_close_matches(qb, senarai, n=1, cutoff=0.55)
-    if not padan: return None
+    if not qb: return None
+    # 1. Sama sebijik - paling laju
     for x in otak:
-        if bersih_teks(x.get("soalan","")) == padan[0]:
+        if bersih_teks(x.get("soalan","")) == qb:
+            return x.get("jawapan","")
+    # 2. Soalan pendek macam hai, hi - cari perkataan sama
+    senarai = [bersih_teks(x.get("soalan","")) for x in otak]
+    # Kalau soalan pendek, cutoff rendah sikit
+    cutoff = 0.40 if len(qb) <= 10 else 0.55
+    padan = difflib.get_close_matches(qb, senarai, n=1, cutoff=cutoff)
+    if padan:
+        for x in otak:
+            if bersih_teks(x.get("soalan","")) == padan[0]:
+                return x.get("jawapan","")
+    # 3. Kalau soalan baru ada dalam soalan lama, atau sebaliknya
+    for x in otak:
+        s = bersih_teks(x.get("soalan",""))
+        if s and (qb in s or s in qb) and len(qb) >= 3:
             return x.get("jawapan","")
     return None
 def simpan_ke_otak(q, j):
-    if len(q.strip()) < 5 or len(j.strip()) < 10: return
-    if "pening" in j.lower() and len(j) < 50: return
+    # DULU: len(q)<5 tak simpan, tu pasal hai tak masuk. SEKARANG: 2 huruf pun simpan
+    if len(q.strip()) < 2 or len(j.strip()) < 2: return
+    if "API key" in j or "secrets" in j.lower(): return
     otak = load_otak()
+    qb = bersih_teks(q)
     for x in otak:
-        if bersih_teks(x.get("soalan","")) == bersih_teks(q):
+        if bersih_teks(x.get("soalan","")) == qb:
+            # Update kalau jawapan baru lagi panjang / lagi bagus
             if len(j) > len(x.get("jawapan","")):
                 x["jawapan"] = j
                 save_otak(otak)
             return
-    otak.append({"soalan": q, "jawapan": j, "masa": time.time()})
+    otak.append({"soalan": q.strip(), "jawapan": j.strip(), "masa": time.time()})
     if len(otak) > 5000: otak = otak[-5000:]
     save_otak(otak)
+# ===== WIKIPEDIA =====
+def cari_wikipedia(q):
+    try:
+        # Buang perkataan tanya, ambil keyword je
+        qq = q.lower().strip()
+        for buang in ["apa itu", "apa itu ", "siapa itu", "siapa", "apa maksud", "apa dia", "apa itu", "cerita pasal", "cerita tentang", "sejarah", "tentang", "apa", "siapa"]:
+            if qq.startswith(buang):
+                qq = qq[len(buang):].strip()
+                break
+        if len(qq) < 2: return None
+        # Cari tajuk dulu kat Wikipedia Melayu, kalau takde pergi English
+        for lang in ["ms", "en"]:
+            search_url = f"https://{lang}.wikipedia.org/w/api.php?action=opensearch&search={urllib.parse.quote(qq)}&limit=1&namespace=0&format=json"
+            req = urllib.request.Request(search_url, headers={"User-Agent": "HaydenAI/1.0"})
+            with urllib.request.urlopen(req, timeout=10) as res:
+                d = json.loads(res.read().decode())
+                if not d[1]: continue
+                tajuk = d[1][0]
+            sum_url = f"https://{lang}.wikipedia.org/api/rest_v1/page/summary/{urllib.parse.quote(tajuk)}"
+            req2 = urllib.request.Request(sum_url, headers={"User-Agent": "HaydenAI/1.0"})
+            with urllib.request.urlopen(req2, timeout=10) as res2:
+                d2 = json.loads(res2.read().decode())
+                ringkasan = d2.get("extract", "")
+                if ringkasan and len(ringkasan) > 50:
+                    # Pendekkan, ambil 2 ayat je, biar macam Hayden cakap
+                    ayat = ringkasan.split(". ")
+                    pendek = ". ".join(ayat[:2])
+                    if not pendek.endswith("."): pendek += "."
+                    return f"{pendek}\n\n(Sumber: Wikipedia - {tajuk})"
+        return None
+    except: return None
+def perlu_wikipedia(q):
+    ql = q.lower()
+    kata = ["apa itu", "siapa", "apa maksud", "apa dia", "sejarah", "tentang", "cerita pasal", "siapa itu", "di mana", "bila", "kenapa", "bagaimana", "apa itu"]
+    return any(k in ql for k in kata)
+# ===== BERITA =====
+def cari_berita(q):
+    try:
+        ql = q.lower()
+        # Kalau user cakap "berita hari ni" je, cari berita Malaysia umum
+        if "berita" in ql and len(ql) < 20:
+            keyword = "Malaysia"
+        else:
+            keyword = q.replace("berita", "").replace("terkini", "").replace("hari ni", "").replace("hari ini", "").replace("apa jadi", "").strip()
+            if len(keyword) < 2: keyword = "Malaysia"
+        url = f"https://news.google.com/rss/search?q={urllib.parse.quote(keyword)}&hl=ms&gl=MY&ceid=MY:ms"
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=12) as res:
+            data = res.read()
+        root = ET.fromstring(data)
+        items = []
+        for item in root.findall(".//item")[:5]:
+            t = item.find("title")
+            pub = item.find("pubDate")
+            link = item.find("link")
+            if t is not None and t.text:
+                items.append(f"• {t.text.strip()} ({pub.text[:16] if pub is not None and pub.text else ''})")
+        if not items: return None
+        return f"Ni berita terkini pasal {keyword} 📰:\n\n" + "\n\n".join(items) + "\n\nNak aku cerita detail mana satu?"
+    except: return None
+def perlu_berita(q):
+    ql = q.lower()
+    kata = ["berita", "terkini", "news", "apa jadi", "viral", "semasa", "hari ni apa", "isu semasa"]
+    return any(k in ql for k in kata)
 def hayden_self_heal():
     for fail, deflt in [(FAIL_OTAK, []), (FAIL_KOD, {}), (FAIL_CHAT_GROUP, []), (FAIL_RECENTS, {})]:
         if not os.path.exists(fail):
@@ -69,7 +150,7 @@ def hayden_self_heal():
                 with open(fail, "w", encoding="utf-8") as f: json.dump(deflt, f)
     try:
         otak = load_otak()
-        bersih = [x for x in otak if isinstance(x, dict) and len(x.get("soalan","")) >= 5 and len(x.get("jawapan","")) >= 10]
+        bersih = [x for x in otak if isinstance(x, dict) and len(x.get("soalan","")) >= 2 and len(x.get("jawapan","")) >= 2]
         if len(bersih) != len(otak): save_otak(bersih)
     except: pass
 try: hayden_self_heal()
@@ -173,7 +254,7 @@ def padam_cookie():
     try:
         cookie_mgr.delete("hayden_nama"); cookie_mgr.delete("hayden_umur"); cookie_mgr.delete("hayden_jenis")
     except: pass
-for k, v in [("profile_done", False), ("nama_pengguna", ""), ("umur_pengguna", 0), ("is_premium", False), ("is_admin", False), ("chat_biasa", []), ("login_nama", ""), ("login_umur", 0), ("cookie_dibaca", False), ("admin_mode", "PREMIUM"), ("mode_chat", "biasa"), ("chat_id", str(int(time.time()))), ("tajuk_chat", "Chat Baru"), ("use_gemini", True), ("use_groq", True), ("use_cf", True), ("use_otak", True)]: st.session_state.setdefault(k, v)
+for k, v in [("profile_done", False), ("nama_pengguna", ""), ("umur_pengguna", 0), ("is_premium", False), ("is_admin", False), ("chat_biasa", []), ("login_nama", ""), ("login_umur", 0), ("cookie_dibaca", False), ("admin_mode", "PREMIUM"), ("mode_chat", "biasa"), ("chat_id", str(int(time.time()))), ("tajuk_chat", "Chat Baru")]: st.session_state.setdefault(k, v)
 if st.session_state.is_premium:
     st.markdown("""<style>[data-testid="stAppViewContainer"]{background: linear-gradient(135deg,#0000CC 0%, #3B00FF 40%, #7B00FF 75%, #B800FF 100%) !important;}[data-testid="stSidebar"]{background:#1400A0 !important;}[data-testid="stSidebar"] *{color:#FFD700 !important;} [data-testid="stChatMessage"]{background:rgba(0,0,0,0.35) !important; border-radius:15px !important; border:1px solid #FFD700 !important;} h1,h2,h3,p,span,div{color:#FFD700 !important;} [data-testid="stChatMessage"] p{color:#FFD700 !important;} input,textarea{color:#FFD700 !important; background-color:rgba(0,0,0,0.5) !important; caret-color:#FFD700 !important;} [data-testid="stChatInput"]{background-color:rgba(0,0,0,0.5) !important;} [data-testid="stChatInput"] *{color:#FFD700 !important;} input::placeholder,textarea::placeholder{color:rgba(255,215,0,0.6) !important;}</style>""", unsafe_allow_html=True)
     st.title("Hayden AI - PREMIUM 👑" if st.session_state.mode_chat=="biasa" else "Hayden AI - GROUP CHAT 💬")
@@ -307,33 +388,46 @@ def tanya_cf(q, mode="biasa"):
 def tanya_hayden(q, mode="biasa"):
     for cubaan in range(3):
         try:
-            if mode=="biasa" and st.session_state.get("use_otak", True):
+            # 1. OTAK dulu - free, laju
+            if mode=="biasa":
                 j = cari_dalam_otak(q)
                 if j: return j, "OTAK HAYDEN 🧠"
+            # 2. BERITA - kalau tanya berita, jangan buang kuota Gemini
+            if perlu_berita(q):
+                j = cari_berita(q)
+                if j:
+                    if mode=="biasa": simpan_ke_otak(q, j)
+                    return j, "BERITA 📰"
+            # 3. WIKIPEDIA - kalau tanya fakta, ambil Wikipedia dulu
+            if perlu_wikipedia(q):
+                j = cari_wikipedia(q)
+                if j:
+                    if mode=="biasa": simpan_ke_otak(q, j)
+                    return j, "WIKIPEDIA 📚"
+            # 4. GEMINI
             keys = []
-            if st.session_state.get("use_gemini", True):
-                if st.session_state.is_premium or mode=="group":
-                    if GEMINI_PREMIUM: keys.append(GEMINI_PREMIUM)
-                    if GEMINI_BIASA: keys.append(GEMINI_BIASA)
-                else:
-                    if GEMINI_BIASA: keys.append(GEMINI_BIASA)
+            if st.session_state.is_premium or mode=="group":
+                if GEMINI_PREMIUM: keys.append(GEMINI_PREMIUM)
+                if GEMINI_BIASA: keys.append(GEMINI_BIASA)
+            else:
+                if GEMINI_BIASA: keys.append(GEMINI_BIASA)
             for k in keys:
                 j = tanya_gemini(q, k, mode)
                 if j:
                     if mode=="biasa": simpan_ke_otak(q, j)
                     return j, "GEMINI - Dah simpan kat otak" if mode=="biasa" else "GEMINI"
-            if st.session_state.get("use_groq", True):
-                j = tanya_groq(q, mode)
-                if j:
-                    if mode=="biasa": simpan_ke_otak(q, j)
-                    return j, "GROQ"
-            if st.session_state.get("use_cf", True):
-                j = tanya_cf(q, mode)
-                if j: return j, "CLOUDFLARE"
-            if mode=="biasa" and st.session_state.get("use_otak", True):
+            # 5. GROQ
+            j = tanya_groq(q, mode)
+            if j:
+                if mode=="biasa": simpan_ke_otak(q, j)
+                return j, "GROQ"
+            # 6. CLOUDFLARE
+            j = tanya_cf(q, mode)
+            if j: return j, "CLOUDFLARE"
+            if mode=="biasa":
                 j2 = cari_dalam_otak(q)
                 if j2: return j2, "OTAK HAYDEN 🧠"
-            return "Semua API habis / OFF. Cuba lagi esok.", "GAGAL / OFF"
+            return "Semua API habis. Cuba lagi esok.", "GAGAL"
         except Exception as e:
             print(f"Hayden crash {cubaan+1}:", e)
             hayden_self_heal(); time.sleep(1); continue
@@ -355,19 +449,8 @@ else:
         if st.sidebar.button(label, key=f"recent_{r.get('id')}"):
             st.session_state.chat_biasa = r.get("chat", []); st.session_state.chat_id = r.get("id"); st.session_state.tajuk_chat = tajuk_papar; st.session_state.mode_chat = "biasa"; st.rerun()
 st.sidebar.write("---")
-st.sidebar.write(f"🧠 Otak: {len(load_otak())} soalan")
+st.sidebar.write(f"🧠 Otak: {len(load_otak())} soalan | 📚 Wikipedia | 📰 Berita")
 if IS_ADMIN:
-    st.sidebar.write("### 🔒 ADMIN - ON/OFF API")
-    st.sidebar.write("OFF semua = test OTAK je")
-    st.session_state.use_otak = st.sidebar.checkbox("🧠 OTAK Hayden", value=st.session_state.get("use_otak", True), key="cb_otak")
-    st.session_state.use_gemini = st.sidebar.checkbox("✨ Gemini", value=st.session_state.get("use_gemini", True), key="cb_gemini")
-    st.session_state.use_groq = st.sidebar.checkbox("⚡ Groq", value=st.session_state.get("use_groq", True), key="cb_groq")
-    st.session_state.use_cf = st.sidebar.checkbox("☁️ Cloudflare", value=st.session_state.get("use_cf", True), key="cb_cf")
-    if st.sidebar.button("ON Semua API"):
-        st.session_state.use_otak=True; st.session_state.use_gemini=True; st.session_state.use_groq=True; st.session_state.use_cf=True; st.rerun()
-    if st.sidebar.button("OFF Semua API - Test OTAK Je"):
-        st.session_state.use_otak=True; st.session_state.use_gemini=False; st.session_state.use_groq=False; st.session_state.use_cf=False; st.rerun()
-    st.sidebar.write(f"Status: OTAK={'ON' if st.session_state.use_otak else 'OFF'} | Gemini={'ON' if st.session_state.use_gemini else 'OFF'} | Groq={'ON' if st.session_state.use_groq else 'OFF'} | CF={'ON' if st.session_state.use_cf else 'OFF'}")
     st.sidebar.write("---")
     st.sidebar.write("### 🔒 ADMIN")
     st.sidebar.write(f"Mode Admin: {st.session_state.admin_mode}")
